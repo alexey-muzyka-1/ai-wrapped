@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Wrapped</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F4F2EC; --graphite:#0D0D0F; --signal:#FF4D00; --cobalt:#1E4BFF;
+  --silver:#E4E5E9; --slate:#14181F; --volt:#D9FF00; --mint:#00D492;
+  --display:"Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#09090b;color:var(--graphite);font-family:var(--display);overflow:hidden;-webkit-tap-highlight-color:transparent}
+body{display:grid;place-items:center}
+#backdrop{position:fixed;inset:0;background:radial-gradient(circle at 50% 45%, rgba(255,255,255,.045), transparent 65%);z-index:0;transition:background .6s ease}
+.stage{position:relative;z-index:1;height:min(calc(100dvh - 28px),940px);aspect-ratio:9/16;max-width:100vw;container-type:size;border-radius:10px;overflow:clip;box-shadow:0 30px 100px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.1);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+@media (max-width:640px),(max-height:520px){.stage{height:100dvh;width:100vw;aspect-ratio:auto;border-radius:0;box-shadow:none}}
+/* subtle archival paper texture */
+.grain{position:absolute;inset:0;pointer-events:none;z-index:40;opacity:.07;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* top progress bars */
+.bars{position:absolute;top:2.4cqw;left:4.5cqw;right:4.5cqw;display:flex;gap:.7cqw;z-index:50}
+.bar{flex:1;height:2px;background:currentColor;opacity:.22;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:currentColor;opacity:1}
+/* top chrome */
+.chrome{position:absolute;top:4.8cqw;left:4.5cqw;right:4.5cqw;display:flex;justify-content:space-between;align-items:center;z-index:50;font:700 2.5cqw/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.chrome .meta{display:flex;align-items:center;gap:2cqw}
+.chrome .idx{opacity:.55}
+.chrome .btns{display:flex;gap:1.5cqw}
+.chrome button{all:unset;cursor:pointer;width:6.8cqw;height:6.8cqw;border-radius:4px;border:1px solid currentColor;opacity:.75;display:grid;place-items:center;transition:opacity .2s}
+.chrome button:hover{opacity:1}
+.chrome button svg{width:3.4cqw;height:3.4cqw;fill:currentColor}
+.nav{position:fixed;top:50%;transform:translateY(-50%);z-index:5;width:46px;height:46px;border-radius:6px;border:1px solid rgba(255,255,255,.16);background:rgba(15,15,18,.8);color:#fff;font-size:22px;cursor:pointer;transition:background .2s,border-color .2s}
+.nav:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.4)}
+@media (max-width:900px){.nav{display:none}}
+/* slides */
+.slide{position:absolute;inset:0;padding:15.5cqw 5.5cqw 6.5cqw;display:flex;flex-direction:column;overflow:clip;opacity:0;pointer-events:none;transition:opacity .38s ease}
+.slide.active{opacity:1;pointer-events:auto}
+.slide .content{position:relative;z-index:2;display:flex;flex-direction:column;height:100%}
+/* Swiss architectural grid background */
+.gridbg{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.08;background-size:12.5cqw 12.5cqw;background-image:linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)}
+.cross{position:absolute;font:500 3.2cqw/1 var(--mono);opacity:.35;pointer-events:none;z-index:1}
+.cross.tl{top:11.5cqw;left:4.5cqw}.cross.tr{top:11.5cqw;right:4.5cqw}
+.cross.bl{bottom:3cqw;left:4.5cqw}.cross.br{bottom:3cqw;right:4.5cqw}
+/* animations */
+.a{opacity:0}
+.active .a{animation:rise .65s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d,0s)}
+.active .pop{animation:snap .55s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d,0s)}
+.active .slideL{animation:slideL .6s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(4.5cqw)}to{opacity:1;transform:none}}
+@keyframes snap{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@keyframes slideL{from{opacity:0;transform:translateX(-12cqw)}to{opacity:1;transform:none}}
+@keyframes blink{50%{opacity:0}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+/* typography */
+.tag{display:inline-flex;align-items:center;gap:1.6cqw;font:700 2.5cqw/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:1.4cqw 2.4cqw;border:1px solid currentColor;border-radius:3px;align-self:flex-start}
+.tag .dot{width:1.6cqw;height:1.6cqw;border-radius:50%;background:var(--ac,currentColor)}
+.kicker{font:700 2.6cqw/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.62}
+.h1{font-weight:900;font-size:10.6cqw;line-height:.94;letter-spacing:-.04em}
+.h2{font-weight:800;font-size:7.6cqw;line-height:1.02;letter-spacing:-.03em}
+.h3{font-weight:700;font-size:5.1cqw;line-height:1.15;letter-spacing:-.02em}
+.big{font-weight:900;font-size:24cqw;line-height:.86;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.body{font-weight:500;font-size:4cqw;line-height:1.35;opacity:.88}
+.small{font:500 2.5cqw/1.4 var(--mono);opacity:.65}
+.rule{height:1px;background:currentColor;opacity:.18;width:100%}
+.rule2{height:2px;background:currentColor;width:100%}
+.spacer{flex:1}
+.mt1{margin-top:2cqw}.mt2{margin-top:3.8cqw}.mt3{margin-top:6cqw}
+/* Swiss data rows & tables */
+.spec-table{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.spec-row{display:flex;align-items:center;gap:3cqw;padding:2.8cqw 0;border-bottom:1px solid var(--line)}
+.spec-row .n{font:700 3.2cqw/1 var(--mono);opacity:.5;width:6.5cqw;font-variant-numeric:tabular-nums}
+.spec-row .t{flex:1;min-width:0}
+.spec-row .t b{display:block;font-weight:800;font-size:5cqw;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.02em}
+.spec-row .t small{font:500 2.5cqw/1.3 var(--mono);opacity:.65}
+.spec-row .v{font:700 3.6cqw/1 var(--mono);font-variant-numeric:tabular-nums}
+.hero-box{border:1px solid var(--line);border-left:4px solid var(--ac);padding:4cqw;display:flex;align-items:center;justify-content:space-between;gap:3cqw;background:var(--soft)}
+.barrow{display:grid;grid-template-columns:32cqw 1fr 11cqw;align-items:center;gap:2.2cqw;padding:1.8cqw 0;border-bottom:1px solid var(--line)}
+.barrow .lab{font-weight:700;font-size:3.8cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barrow .track{height:3.6cqw;background:var(--soft);position:relative;overflow:hidden}
+.barrow .fill{display:block;height:100%;width:0;transition:width 1.1s cubic-bezier(.16,1,.3,1)}
+.barrow .val{font:700 2.8cqw/1 var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+/* terminal */
+.term{border:1px solid var(--line);background:#08080a;color:#F4F2EC}
+.term .top{display:flex;align-items:center;justify-content:space-between;padding:2.2cqw 3.4cqw;border-bottom:1px solid rgba(244,242,236,.14);font:700 2.3cqw/1 var(--mono);text-transform:uppercase;opacity:.7}
+.term pre{font:500 3.9cqw/1.48 var(--mono);padding:4.4cqw;white-space:pre-wrap;word-break:break-word;min-height:28cqw}
+.term .cur{display:inline-block;width:2cqw;height:4.2cqw;background:var(--signal);vertical-align:-.7cqw;animation:blink 1s steps(1) infinite}
+/* calendar matrix */
+.months{display:grid;grid-template-columns:repeat(4,1fr);gap:2.8cqw 3cqw;padding:3cqw 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mon .mn{font:700 2.2cqw/1 var(--mono);text-transform:uppercase;margin-bottom:1.1cqw;opacity:.65}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:.35cqw}
+.cal i{aspect-ratio:1;border-radius:1px;opacity:0}
+.active .cal i{animation:snap .35s ease both;animation-delay:var(--d)}
+/* quiz */
+.opts{display:flex;flex-direction:column;gap:2.4cqw}
+.opt{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:4.2cqw 4.8cqw;border-radius:4px;font:800 6.2cqw/1 var(--display);border:1.5px solid currentColor;transition:transform .15s, background .25s, color .25s;position:relative;z-index:35;font-variant-numeric:tabular-nums}
+.opt:hover{transform:translateX(1.2cqw)}
+.opt.right{background:var(--volt);color:#111113;border-color:var(--volt)}
+.opt.wrong{opacity:.35;animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-1.5cqw)}75%{transform:translateX(1.5cqw)}}
+/* architectural 2x2 cells */
+.cells{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3.6cqw;display:flex;flex-direction:column;gap:1.2cqw;min-height:25cqw;background:var(--soft)}
+.cell b{font-weight:900;font-size:9cqw;line-height:.92;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cell span{font-weight:600;font-size:3.2cqw;line-height:1.22}
+.cell em{font:500 2.2cqw/1.3 var(--mono);font-style:normal;opacity:.62;margin-top:auto}
+/* proportional treemap for genres */
+.treemap{display:grid;grid-template-columns:1fr 1fr;gap:1.4cqw}
+.tm-card{border:1px solid var(--line);padding:3.4cqw;display:flex;flex-direction:column;justify-content:space-between;min-height:21cqw;background:var(--soft)}
+.tm-card.lead{grid-column:span 2;min-height:27cqw;background:var(--ac);color:#F4F2EC;border-color:var(--ac)}
+.tm-card b{font-weight:900;font-size:8.5cqw;line-height:.95;font-variant-numeric:tabular-nums}
+.tm-card.lead b{font-size:12cqw}
+.tm-card span{font-weight:700;font-size:3.8cqw;line-height:1.15}
+/* hardware code blocks */
+.code{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}
+.code div{padding:3cqw 1.2cqw;text-align:center;border-right:1px solid var(--line)}
+.code div:last-child{border-right:0}
+.code b{display:block;font-weight:900;font-size:10.5cqw;line-height:1;color:var(--ac)}
+.code small{display:block;font:700 2cqw/1.2 var(--mono);text-transform:uppercase;margin-top:1.2cqw;opacity:.75}
+/* LED trait bars */
+.traits{display:grid;gap:2.2cqw}
+.trait{display:grid;grid-template-columns:25cqw 1fr 9cqw;align-items:center;gap:2cqw;font:700 2.5cqw/1 var(--mono);text-transform:uppercase}
+.trait span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.tm{position:relative;height:2cqw;background:var(--soft);border:1px solid var(--line)}
+.tm i{position:absolute;left:0;top:0;bottom:0;background:var(--ac)}
+/* dossier bars for words/novels */
+.novels{display:grid;grid-template-columns:repeat(20,1fr);align-items:end;gap:.9cqw;height:26cqw;padding-bottom:1.8cqw;border-bottom:2px solid currentColor}
+.novels i{width:100%;opacity:0;transform:scaleY(0);transform-origin:bottom}
+.active .novels i{animation:growY .55s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
+@keyframes growY{to{opacity:1;transform:scaleY(1)}}
+/* 1000-dot matrix */
+.dots{display:grid;grid-template-columns:repeat(40,1fr);gap:.5cqw;padding:2.5cqw 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dots i{aspect-ratio:1;background:currentColor;opacity:.18}
+.dots i.me{opacity:1;background:var(--volt);animation:pulse 1.5s ease-in-out infinite}
+/* stacked bar */
+.stackbar{display:flex;height:7.5cqw;gap:.6cqw;padding:1cqw;border:1px solid var(--line)}
+.stackbar > div{height:100%}
+/* start button */
+.start{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:space-between;width:100%;padding:4.2cqw 5cqw;border-radius:4px;background:var(--signal);color:#111113;font-weight:800;font-size:4.8cqw;letter-spacing:-.01em;position:relative;z-index:35;transition:transform .15s}
+.start:hover{transform:translateY(-2px)}
+.start span.arrow{font:700 4.5cqw/1 var(--mono)}
+/* summary card */
+.cardimg{width:100%;flex:1;min-height:0;object-fit:contain;border:1px solid rgba(255,255,255,.15);border-radius:4px}
+.swatches{display:flex;gap:2.6cqw;justify-content:center;margin:2.6cqw 0}
+.swatches button{all:unset;cursor:pointer;width:7.2cqw;height:7.2cqw;border-radius:4px;border:1.5px solid rgba(255,255,255,.35);position:relative;z-index:35}
+.swatches button.on{border-color:#fff;transform:scale(1.12);box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.actions{display:flex;gap:2cqw;position:relative;z-index:35}
+.actions button{all:unset;cursor:pointer;flex:1;text-align:center;padding:3cqw 2cqw;border-radius:4px;font:700 3.2cqw/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;background:var(--signal);color:#111113}
+.actions button.ghost{background:transparent;color:#F4F2EC;border:1px solid rgba(244,242,236,.4)}
+.foot{font:500 2.3cqw/1.4 var(--mono);opacity:.6;margin-top:2.4cqw}
+.paused-ind{position:absolute;inset:0;display:none;place-items:center;z-index:45;pointer-events:none}
+.paused .paused-ind{display:grid}
+.paused-ind span{background:rgba(13,13,15,.85);color:#F4F2EC;border:1px solid rgba(244,242,236,.3);font:700 2.8cqw/1 var(--mono);padding:2.6cqw 4.6cqw;border-radius:4px;letter-spacing:.14em}
+</style>
+</head>
+<body>
+<div id="backdrop"></div>
+<button class="nav" id="navPrev" style="left:calc(50% - min(calc(100dvh - 28px),940px)*9/32 - 76px)" aria-label="Previous">&#8249;</button>
+<button class="nav" id="navNext" style="right:calc(50% - min(calc(100dvh - 28px),940px)*9/32 - 76px)" aria-label="Next">&#8250;</button>
+<main class="stage" id="stage">
+  <div class="bars" id="bars"></div>
+  <div class="chrome" id="chrome">
+    <span class="meta"><span id="brandline">AI WRAPPED</span><span class="idx" id="slideIdx">01/22</span></span>
+    <span class="btns">
+      <button id="btnPause" aria-label="Pause"><svg viewBox="0 0 24 24" id="icoPause"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+      <button id="btnSound" aria-label="Sound"><svg viewBox="0 0 24 24" id="icoSound"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button>
+    </span>
+  </div>
+  <div id="slides"></div>
+  <div class="paused-ind"><span id="pausedLabel">ПАУЗА</span></div>
+  <div class="grain"></div>
+</main>
+
+<script id="wrapped-data" type="application/json">/*__WRAPPED_DATA__*/null</script>
+<script>
+"use strict";
+const raw = document.getElementById('wrapped-data').textContent.trim();
+let D; try { D = JSON.parse(raw); } catch { D = null; }
+if (!D) { D = { year: 2026, lang: 'ru', name: 'Алексей', totals: {}, sources: [], models: [] }; }
+const RU = (D.lang || 'ru') === 'ru';
+document.documentElement.lang = RU ? 'ru' : 'en';
+document.title = RU ? `AI Wrapped ${D.year} — Твой год с ИИ` : `AI Wrapped ${D.year}`;
+document.getElementById('pausedLabel').textContent = RU ? 'ПАУЗА' : 'PAUSED';
+
+const params = new URLSearchParams(location.search);
+const MUTED_START = params.has('mute');
+
+const $ = s => document.querySelector(s);
+const fmt = n => Math.round(n || 0).toLocaleString(RU ? 'ru-RU' : 'en-US');
+const short = n => {
+  n = n || 0; const a = Math.abs(n);
+  if (a >= 1e12) return (n/1e12).toFixed(1).replace(/\.0$/,'') + (RU ? ' трлн' : 'T');
+  if (a >= 1e9)  return (n/1e9).toFixed(1).replace(/\.0$/,'') + (RU ? ' млрд' : 'B');
+  if (a >= 1e6)  return (n/1e6).toFixed(1).replace(/\.0$/,'') + (RU ? ' млн' : 'M');
+  if (a >= 1e4)  return (n/1e3).toFixed(0) + (RU ? ' тыс.' : 'K');
+  return fmt(n);
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MONTHS_RU = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+const MONTHS_RU_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const MONTHS_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS_RU = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+const DAYS_RU_SHORT = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+const DAYS_EN = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+const dt = k => { const [y,m,d] = k.split('-').map(Number); return new Date(y, m-1, d); };
+const dateLong = k => { const d = dt(k); return RU ? `${d.getDate()} ${MONTHS_RU_GEN[d.getMonth()]}` : `${MONTHS_EN[d.getMonth()]} ${d.getDate()}`; };
+const pct = x => { const p = (x||0)*100; return p >= 10 ? Math.round(p)+'%' : p >= 1 ? p.toFixed(1).replace(/\.0$/,'')+'%' : '<1%'; };
+const bigSize = (str, max = 40) => Math.min(max, 140 / Math.max(1, String(str).length));
+
+function pluralRu(n, f1, f2, f5) {
+  const m100 = Math.abs(Math.round(n)) % 100, m10 = m100 % 10;
+  if (m100 >= 11 && m100 <= 19) return `${fmt(n)} ${f5}`;
+  if (m10 === 1) return `${fmt(n)} ${f1}`;
+  if (m10 >= 2 && m10 <= 4) return `${fmt(n)} ${f2}`;
+  return `${fmt(n)} ${f5}`;
+}
+const pluralEn = (n, w, ws) => `${fmt(n)} ${n === 1 ? w : (ws || w + 's')}`;
+const pl = (n, ru1, ru2, ru5, en1, en2) => RU ? pluralRu(n, ru1, ru2, ru5) : pluralEn(n, en1, en2);
+
+const T = D.totals || {};
+const YEAR = D.year;
+
+/* Swiss Editorial / Teenage Engineering palette */
+const P = {
+  paper:    { bg:'#F4F2EC', fg:'#111113', ac:'#FF4D00', line:'rgba(17,17,19,.16)', soft:'rgba(17,17,19,.04)' },
+  graphite: { bg:'#0D0D0F', fg:'#F4F2EC', ac:'#FF4D00', line:'rgba(244,242,236,.16)', soft:'rgba(244,242,236,.04)' },
+  signal:   { bg:'#FF4D00', fg:'#111113', ac:'#111113', line:'rgba(17,17,19,.24)', soft:'rgba(17,17,19,.07)' },
+  cobalt:   { bg:'#1E4BFF', fg:'#F4F2EC', ac:'#D9FF00', line:'rgba(244,242,236,.24)', soft:'rgba(244,242,236,.07)' },
+  silver:   { bg:'#E4E5E9', fg:'#111113', ac:'#1E4BFF', line:'rgba(17,17,19,.16)', soft:'rgba(17,17,19,.045)' },
+  slate:    { bg:'#14181F', fg:'#EBF0F5', ac:'#00D492', line:'rgba(235,240,245,.16)', soft:'rgba(235,240,245,.045)' },
+};
+
+const marks = () => `<div class="gridbg"></div><span class="cross tl">+</span><span class="cross tr">+</span><span class="cross bl">+</span><span class="cross br">+</span>`;
+
+/* ============================== live Web Audio synth (clean minimal pulse) ============================== */
+const Music = (() => {
+  let ctx, master, comp, verbIn, delayIn, noise, timer, step = 0, nextT = 0, energy = 0, muted = MUTED_START, started = false;
+  const BPM = 114, SPB = 60 / BPM / 4, VOL = 0.4;
+  const f = n => 440 * Math.pow(2, (n - 69) / 12);
+  const CH = [[53,57,60,64],[52,55,60,62],[50,53,57,60],[50,53,58,62]];
+  const BASS = [41,36,38,34];
+  function init() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    ctx = new AC();
+    comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
+    master = ctx.createGain(); master.gain.value = 0; master.connect(comp); comp.connect(ctx.destination);
+    const conv = ctx.createConvolver(); const len = ctx.sampleRate * 2.2; const ib = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ib.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 3); }
+    conv.buffer = ib; verbIn = ctx.createGain(); const vg = ctx.createGain(); vg.gain.value = .28; verbIn.connect(conv); conv.connect(vg); vg.connect(master);
+    const dl = ctx.createDelay(1); dl.delayTime.value = SPB * 3; const fb = ctx.createGain(); fb.gain.value = .28; const dg = ctx.createGain(); dg.gain.value = .18;
+    delayIn = ctx.createGain(); delayIn.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(dg); dg.connect(master);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random()*2-1;
+    return true;
+  }
+  const env = (g, t, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); };
+  function noiseSrc(t, dur) { const s = ctx.createBufferSource(); s.buffer = noise; s.start(t, Math.random()); s.stop(t + dur); return s; }
+  function kick(t, v = 1, long = 0) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + .12 + long*.2); env(g, t, .003, .85*v, .3 + long); o.connect(g); g.connect(master); o.start(t); o.stop(t + .5 + long); }
+  function clap(t) { const s = noiseSrc(t, .25), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=1.1; env(g, t, .002, .3, .14); s.connect(bp); bp.connect(g); g.connect(master); g.connect(verbIn); }
+  function hat(t, v = 1) { const s = noiseSrc(t, .08), hp = ctx.createBiquadFilter(), g = ctx.createGain(); hp.type='highpass'; hp.frequency.value=8000; env(g, t, .001, .1*v, .04); s.connect(hp); hp.connect(g); g.connect(master); }
+  function bass(t, n, dur) { const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type='sawtooth'; o.frequency.value=f(n); lp.type='lowpass'; lp.frequency.setValueAtTime(1200,t); lp.frequency.exponentialRampToValueAtTime(340,t+dur); env(g, t, .006, .18, dur); o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.05); }
+  function pad(t, notes, dur, cut) { const lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type='lowpass'; lp.frequency.value=cut; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(.055,t+.7); g.gain.setValueAtTime(.055,t+dur-.3); g.gain.exponentialRampToValueAtTime(0.0001,t+dur+.6); lp.connect(g); g.connect(master); g.connect(verbIn);
+    notes.forEach(n => [-6, 6].forEach(dc => { const o = ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=f(n); o.detune.value=dc; o.connect(lp); o.start(t); o.stop(t+dur+.7); })); }
+  function pluck(t, n, v = 1) { const o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type='triangle'; o.frequency.value=f(n); lp.type='lowpass'; lp.frequency.setValueAtTime(3800,t); lp.frequency.exponentialRampToValueAtTime(650,t+.22); env(g, t, .004, .1*v, .24); o.connect(lp); lp.connect(g); g.connect(master); g.connect(delayIn); o.start(t); o.stop(t+.32); }
+  function bell(t, n, v = 1) { [1, 2.01, 3.98].forEach((m, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f(n)*m; env(g, t, .004, (.065/(i+1))*v, 1.3/(i+1)); o.connect(g); g.connect(master); g.connect(verbIn); o.start(t); o.stop(t+1.5); }); }
+  function schedule(s, t) {
+    const bar = Math.floor(s/16) % 4, i = s % 16, E = energy;
+    if (E <= 0) return;
+    if (i === 0) pad(t, CH[bar], 16*SPB, 480 + E*620);
+    if (i % 2 === 0) { const ch = CH[bar]; pluck(t, ch[(i/2) % ch.length] + 12, E >= 3 ? .85 : .5); }
+    if (E >= 2 && (i === 0 || i === 8 || (E >= 3 && (i === 4 || i === 12)))) kick(t);
+    if (E >= 3 && (i === 4 || i === 12)) clap(t);
+    if (E >= 2 && i % 4 === 2) hat(t);
+    if (E >= 4 && i % 2 === 1) hat(t, .4);
+    if (E >= 2 && [0,3,6,8,11,14].includes(i)) bass(t, BASS[bar], SPB*1.7);
+  }
+  function tick() { if (!ctx) return; while (nextT < ctx.currentTime + .14) { schedule(step, nextT); nextT += SPB; step++; } }
+  return {
+    get on() { return started && !muted; },
+    start() { if (!started) { if (!init()) return; started = true; nextT = ctx.currentTime + .08; timer = setInterval(tick, 25); } ctx.resume(); this.applyVol(); },
+    applyVol() { if (!ctx) return; const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(muted ? 0 : VOL, t + .35); },
+    toggle() { muted = !muted; if (muted) this.applyVol(); else this.start(); return muted; },
+    suspend() { ctx && ctx.suspend(); }, resume() { ctx && started && ctx.resume(); },
+    setEnergy(e) { energy = e; },
+    riser(dur) { if (!ctx) return; const t = ctx.currentTime + .02; const s = noiseSrc(t, dur), bp = ctx.createBiquadFilter(), g = ctx.createGain(); bp.type='bandpass'; bp.Q.value=3; bp.frequency.setValueAtTime(300,t); bp.frequency.exponentialRampToValueAtTime(5500,t+dur); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(.2,t+dur); g.gain.linearRampToValueAtTime(0,t+dur+.05); s.connect(bp); bp.connect(g); g.connect(master); },
+    impact() { if (!ctx) return; const t = ctx.currentTime + .02; kick(t, 1.25, .7); [65,69,72,77].forEach((n, i) => bell(t + i*.065, n, .85)); step = Math.ceil(step/16)*16; nextT = Math.max(nextT, t + .05); },
+    sparkle() { if (!ctx) return; const t = ctx.currentTime + .02; [72,76,79,84].forEach((n,i) => bell(t + i*.08, n, .65)); },
+    tap() { if (!ctx || muted) return; const t = ctx.currentTime; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 2100; env(g, t, .001, .025, .025); o.connect(g); g.connect(master); o.start(t); o.stop(t + .05); },
+  };
+})();
+
+/* ============================== slides ============================== */
+const S = [];
+const add = o => S.push(Object.assign({ dur: 7800, energy: 2 }, o));
+const firstName = D.name && D.name !== 'You' && D.name !== 'Ты' ? D.name : null;
+const topModel = (D.models || [])[0];
+const hours = T.activeHours || 0;
+const useMin = hours < 2;
+const timeN = useMin ? Math.max(1, T.minutes || Math.round(hours * 60)) : hours;
+
+// 1. Cover (Swiss Archival Dossier)
+add({ id: 'cover', theme: 'paper', dur: 0, energy: 0, html: () => `
+  ${marks()}
+  <div class="content">
+    <div class="tag a" style="--d:.05s"><span class="dot"></span><span>${RU ? `ОТЧЁТ // ${YEAR}` : `DOSSIER // ${YEAR}`}</span></div>
+    <div class="rule2 a mt2" style="--d:.12s"></div>
+    <div class="h1 a mt2" style="--d:.18s;font-size:16.5cqw">${RU ? `${firstName ? esc(firstName) + ':' : 'Твой'}<br>год с ИИ` : `${firstName ? esc(firstName) + "'s" : 'Your'}<br>Year<br>with AI`}</div>
+    <div class="rule a mt3" style="--d:.3s"></div>
+    <div class="spec-table a mt2" style="--d:.38s;border-top:0">
+      <div class="spec-row"><span class="n">01</span><span class="t"><small>${RU ? 'ИСТОЧНИКИ' : 'SOURCES'}</small></span><span class="v">${(D.sources||[]).map(s=>s.name).slice(0,3).join(' · ')}</span></div>
+      <div class="spec-row"><span class="n">02</span><span class="t"><small>${RU ? 'ПЕРИОД' : 'RANGE'}</small></span><span class="v">${D.coverage?.firstDay || YEAR} → ${D.coverage?.lastDay || YEAR}</span></div>
+      <div class="spec-row"><span class="n">03</span><span class="t"><small>${RU ? 'ОБРАБОТКА' : 'PRIVACY'}</small></span><span class="v">${RU ? '100% ЛОКАЛЬНО' : '100% LOCAL'}</span></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="a" style="--d:.55s"><button class="start" id="startBtn"><span>${RU ? 'Открыть отчёт' : 'Open Dossier'}</span><span class="arrow">→</span></button></div>
+    <div class="small a mt2" style="--d:.7s">${RU ? 'Звук включится по клику. Все расчёты выполнены локально на этом компьютере.' : 'Sound starts on click. 100% local computation.'}</div>
+  </div>` });
+
+// 2. Intro
+add({ id: 'intro', theme: 'graphite', dur: 5800, energy: 1, html: () => `
+  ${marks()}
+  <div class="content" style="justify-content:center">
+    <div class="tag a" style="--d:.1s"><span class="dot"></span><span>${RU ? 'ИТОГИ ГОДА' : 'ANNUAL LOG'}</span></div>
+    <div class="h1 a mt2" style="--d:.2s;font-size:12cqw">${RU ? `${YEAR} стал годом,<br>когда ИИ стал<br><span style="color:var(--signal)">твоей командой.</span>` : `${YEAR} was the year<br>AI became<br><span style="color:var(--signal)">your team.</span>`}</div>
+    <div class="rule a mt3" style="--d:.9s"></div>
+    <div class="h3 a mt2" style="--d:1.1s;opacity:.8">${RU ? 'Ты ставил задачи. Агенты собирали.<br>Смотрим реальные цифры.' : 'You set direction. Agents shipped.<br>Here are the real numbers.'}</div>
+  </div>` });
+
+// 3. First prompt
+if (D.firstPrompt) {
+  const fp = D.firstPrompt;
+  add({ id: 'first', theme: 'slate', dur: 8200, energy: 1, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ТОЧКА ОТСЧЁТА' : 'FIRST SIGNAL'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${dateLong(fp.date)}. ${RU ? `Первый промпт ${YEAR} года:` : `First prompt of ${YEAR}:`}</div>
+      <div class="term a mt3" style="--d:.45s"><div class="top"><span>${esc(fp.source || 'AI')}</span><span>${fp.date}</span></div><pre><span style="color:var(--signal)">$ </span><span id="typed"></span><span class="cur"></span></pre></div>
+      <div class="spacer"></div>
+      <div class="rule a" style="--d:1s"></div>
+      <div class="body a mt2" style="--d:1.1s">${fp.project && fp.project !== 'cursor' ? (RU ? 'Репозиторий: <b>' : 'Repo: <b>') + esc(fp.project) + '</b>. ' : ''}${RU ? 'С этой строчки запустился весь твой год.' : 'Everything after started here.'}</div>
+    </div>`,
+    enter(el) {
+      const s = fp.text.length > 150 ? fp.text.slice(0, 147) + '...' : fp.text;
+      const out = el.querySelector('#typed'); out.textContent = ''; let i = 0; clearInterval(this._t);
+      setTimeout(() => { this._t = setInterval(() => { out.textContent = s.slice(0, ++i); if (i >= s.length) clearInterval(this._t); }, Math.max(18, Math.min(60, 1700 / Math.max(1, s.length)))); }, 700);
+    } });
+}
+
+// 4. Ecosystems / AI stack
+if ((D.sources || []).length > 1) {
+  const srcs = D.sources;
+  const topS = srcs[0];
+  const ecoCols = ['#FF4D00', '#1E4BFF', '#00A870', '#111113', '#6E7380'];
+  add({ id: 'sources', theme: 'paper', dur: 9000, energy: 2, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'АРХИТЕКТУРА СТЕКА' : 'AI ECOSYSTEMS'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? `${srcs.length} экосистемы в работе.<br>Главный движок — <span style="color:var(--signal)">${esc(topS.name)}</span>.` : `${srcs.length} AI ecosystems.<br>Primary engine: <span style="color:var(--signal)">${esc(topS.name)}</span>.`}</div>
+      <div class="stackbar a mt3" style="--d:.45s">${srcs.map((s, i) => `<div style="flex:${Math.max(0.03, s.share)};background:${ecoCols[i % ecoCols.length]}"></div>`).join('')}</div>
+      <div class="spec-table mt3">${srcs.map((s, i) => `
+        <div class="spec-row slideL" style="--d:${.65 + i*.12}s">
+          <span class="n" style="color:${ecoCols[i % ecoCols.length]};opacity:1">0${i+1}</span>
+          <span class="t"><b>${esc(s.name)}</b><small>${pl(s.prompts,'промпт','промпта','промптов','prompt')} · ${pl(s.sessions,'сессия','сессии','сессий','session')}${s.tokens ? ' · ' + short(s.tokens) + (RU ? ' ток.' : ' tok') : ''}</small></span>
+          <span class="v">${pct(s.share)}</span>
+        </div>`).join('')}</div>
+      <div class="spacer"></div>
+      <div class="foot a" style="--d:1.5s">${RU ? 'Доли рассчитаны по количеству промптов во всех подключённых источниках.' : 'Shares computed by prompts across all scanned sources.'}</div>
+    </div>` });
+}
+
+// 5. Days active (12 Swiss mini calendars)
+add({ id: 'days', theme: 'silver', dur: 8500, energy: 2, html: () => {
+  const vals = Object.values(D.heat || {}).sort((a, b) => a - b); const q = p => vals[Math.floor(p * (vals.length - 1))] || 1;
+  const q1 = q(.25), q2 = q(.5), q3 = q(.8);
+  const col = v => !v ? 'rgba(17,17,19,.08)' : v <= q1 ? 'rgba(30,75,255,.3)' : v <= q2 ? 'rgba(30,75,255,.65)' : v <= q3 ? '#1E4BFF' : '#FF4D00';
+  const months = (RU ? MONTHS_RU : MONTHS_EN).map((mn, m) => {
+    const first = new Date(YEAR, m, 1), days = new Date(YEAR, m + 1, 0).getDate();
+    const offset = RU ? (first.getDay() + 6) % 7 : first.getDay();
+    const cells = [];
+    for (let i = 0; i < offset; i++) cells.push('<i style="visibility:hidden"></i>');
+    for (let d = 1; d <= days; d++) {
+      const k = `${YEAR}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      cells.push(`<i style="background:${col((D.heat || {})[k] || 0)};--d:${(0.35 + m*0.08 + d*0.004).toFixed(3)}s"></i>`);
+    }
+    return `<div class="mon"><div class="mn">${mn}</div><div class="cal">${cells.join('')}</div></div>`;
+  }).join('');
+  return `${marks()}<div class="content">
+    <div class="kicker a" style="--d:.08s">${RU ? 'МАТРИЦА АКТИВНОСТИ' : 'ACTIVITY MATRIX'}</div>
+    <div class="h1 a mt1" style="--d:.16s">${RU ? `Активных дней: <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> из 365.` : `Active on <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> days.`}</div>
+    <div class="months mt3">${months}</div>
+    <div class="spacer"></div>
+    ${T.longestStreak > 1 ? `<div class="h3 a" style="--d:1.8s">${RU ? `Максимальный стрик: <span style="color:var(--signal)">${pl(T.longestStreak,'день','дня','дней','day')}</span> подряд${T.streakEnd ? ' (до ' + dateLong(T.streakEnd) + ')' : ''}.` : `Longest streak: ${pl(T.longestStreak,'','','','day')} in a row.`}</div>` : ''}
+  </div>`; } });
+
+// 6. Quiz
+{
+  const useHours = hours >= 5;
+  const actual = useHours ? hours : (T.prompts || 0);
+  const nice = n => { if (n < 10) return Math.max(1, Math.round(n)); const p = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / p) * p; };
+  let opts = [actual, nice(actual * 0.42), nice(actual * 2.4)];
+  if (new Set(opts).size < 3) opts = [actual, actual + 15, Math.max(1, Math.round(actual / 3))];
+  opts = opts.map(v => ({ v, right: v === actual })).sort(() => Math.random() - .5);
+  add({ id: 'quiz', theme: 'cobalt', dur: 0, energy: 2, quiz: true, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="tag a" style="--d:.08s"><span class="dot"></span><span>${RU ? 'ПРОВЕРКА ИНТУИЦИИ' : 'CALIBRATION'}</span></div>
+      <div class="h2 a mt2" style="--d:.16s">${RU ? (useHours ? 'Сколько часов ты провёл в работе с нейронками в 2026?' : 'Сколько промптов ты отправил за год?') : (useHours ? 'How many hours did you spend with AI this year?' : 'How many prompts did you send?')}</div>
+      <div class="spacer"></div>
+      <div class="opts">${opts.map((o, i) => `<button class="opt a" style="--d:${.4 + i*.12}s" data-right="${o.right}"><span>${fmt(o.v)}</span><span class="mark"></span></button>`).join('')}</div>
+      <div class="h3 mt2" id="quizMsg" style="min-height:8cqw"></div>
+    </div>`,
+    enter(el) {
+      el.querySelectorAll('.opt').forEach(b => {
+        b.classList.remove('right', 'wrong'); b.disabled = false; b.querySelector('.mark').textContent = '';
+        b.onclick = e => {
+          e.stopPropagation(); if (el.dataset.done) return; el.dataset.done = 1;
+          const ok = b.dataset.right === 'true';
+          el.querySelectorAll('.opt').forEach(x => { if (x.dataset.right === 'true') { x.classList.add('right'); x.querySelector('.mark').textContent = '✓'; } else x.classList.add('wrong'); });
+          el.querySelector('#quizMsg').textContent = ok ? (RU ? 'Точное попадание.' : 'Spot on.') : (RU ? 'Не совсем. Вот реальный замер.' : 'Close. Here is the real measurement.');
+          ok ? Music.sparkle() : Music.tap();
+          Player.resumeAfter(2100);
+        };
+      });
+      delete el.dataset.done; el.querySelector('#quizMsg').textContent = '';
+    } });
+}
+
+// 7. Hours reveal (Signal Orange OP-1 hero)
+add({ id: 'hours', theme: 'signal', dur: 8200, energy: 3, cue: 'impact', html: () => `
+  ${marks()}
+  <div class="content">
+    <div class="kicker a" style="--d:.08s;opacity:.75">${RU ? 'ХРОНОМЕТРАЖ' : 'TIME LOGGED'}</div>
+    <div class="rule2 a mt1" style="--d:.12s"></div>
+    <div class="spacer"></div>
+    <div class="big a" style="--d:.25s;font-size:${bigSize(fmt(timeN), 34)}cqw" data-count="${timeN}">0</div>
+    <div class="h2 a mt1" style="--d:.4s">${RU ? (useMin ? 'минут чистого времени с ИИ.' : 'часов чистого времени с ИИ.') : (useMin ? 'minutes with AI.' : 'wall-clock hours with AI.')}</div>
+    <div class="spacer"></div>
+    <div class="rule a" style="--d:1.2s"></div>
+    <div class="h3 a mt2" style="--d:1.35s">${RU ? `Это ${hours >= 48 ? pl(Math.round(hours/24),'полный день','полных дня','полных дней','full day') : pl(Math.max(1,Math.round(hours/8)),'рабочий день','рабочих дня','рабочих дней','workday')} без перерыва.` : `That's ${fmt(Math.round(hours/24))} full days straight.`}</div>
+    ${T.agentHours > hours * 1.15 ? `<div class="body a mt1" style="--d:1.8s">${RU ? `За счёт параллельных тредов агенты наработали <b>${pl(T.agentHours,'час','часа','часов','hour')}</b>.` : `With parallel threads, agents logged <b>${fmt(T.agentHours)} hours</b>.`}</div>` : ''}
+  </div>` });
+
+// 8. Prompts & words
+{
+  const novels = (T.aiWords || 0) / 80000;
+  const nBars = Math.max(6, Math.min(40, Math.round(novels)));
+  add({ id: 'words', theme: 'graphite', dur: 8500, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ОБЪЁМ ДИАЛОГА' : 'VOLUME'}</div>
+      <div class="h1 a mt1" style="--d:.16s"><span style="color:var(--signal)" data-count="${T.prompts}">0</span> ${RU ? 'промптов.' : 'prompts.'}</div>
+      <div class="h2 a mt2" style="--d:.9s">${RU ? `В ответ нейронки написали ${short(T.aiWords)} слов.` : `AI wrote back ${short(T.aiWords)} words.`}</div>
+      <div class="spacer"></div>
+      <div class="novels">${Array.from({ length: Math.min(20, nBars) }, (_, i) => `<i style="height:${35 + ((i*29)%65)}%;background:${i % 5 === 0 ? '#FF4D00' : i % 3 === 0 ? '#F4F2EC' : 'rgba(244,242,236,.35)'};--d:${(1.2 + i*0.045).toFixed(2)}s"></i>`).join('')}</div>
+      <div class="h3 a mt2" style="--d:2s">${novels >= 1 ? (RU ? `Это примерно ${pl(Math.round(novels),'полноценный роман','полноценных романа','полноценных романов','novel')} текста.` : `About ${fmt(Math.round(novels))} novels worth of words.`) : `${fmt(T.aiWords)} ${RU ? 'слов.' : 'words.'}`}</div>
+    </div>` });
+}
+
+// 9-10. Top model
+if (topModel) {
+  add({ id: 'model-tease', theme: 'slate', dur: 3400, energy: 2, cue: 'riser', html: () => `
+    ${marks()}
+    <div class="content" style="justify-content:center">
+      <div class="kicker a" style="--d:.08s">${RU ? 'МОДЕЛЬ №1' : 'PRIMARY MODEL'}</div>
+      <div class="h1 a mt2" style="--d:.2s">${RU ? 'Из всех моделей года одна тянула основную нагрузку.' : 'Out of every model this year, one carried the load.'}</div>
+    </div>` });
+  const others = D.models.slice(1, 5);
+  const maxShare = D.models[0].share || 1;
+  add({ id: 'model', theme: 'paper', dur: 9000, energy: 4, cue: 'impact', html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="tag a" style="--d:.08s"><span class="dot"></span><span>${RU ? 'МОДЕЛЬ ГОДА' : 'TOP MODEL'}</span></div>
+      <div class="big pop mt2" style="--d:.2s;font-size:${bigSize(topModel.name.split(' ').reduce((a, w) => w.length > a.length ? w : a, ''), 28)}cqw;line-height:.9">${topModel.name.split(' ').map(esc).join('<br>')}</div>
+      <div class="h3 a mt2" style="--d:.65s">${RU ? `<span style="color:var(--signal)">${pct(topModel.share)}</span> всех ответов агентов пришли от ${esc(topModel.name)}.` : `<span style="color:var(--signal)">${pct(topModel.share)}</span> of all replies came from ${esc(topModel.name)}.`}</div>
+      <div class="spacer"></div>
+      ${others.length ? `<div class="kicker a" style="--d:1.1s">${RU ? 'ОСТАЛЬНОЙ СОСТАВ' : 'LINEUP'}</div>
+      <div class="mt1" style="border-top:1px solid var(--line)">${others.map((m, i) => `<div class="barrow a" style="--d:${1.2 + i*.12}s"><span class="lab">0${i+2} ${esc(m.name)}</span><span class="track"><span class="fill" data-w="${Math.max(4, m.share / maxShare * 100)}" style="background:#111113"></span></span><span class="val">${pct(m.share)}</span></div>`).join('')}</div>` : ''}
+    </div>` });
+}
+
+// 11. Top projects
+if ((D.projects || []).length > 1) {
+  const [p1, ...rest] = D.projects;
+  add({ id: 'projects', theme: 'graphite', dur: 8500, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ГЛАВНЫЕ РЕПОЗИТОРИИ' : 'TOP PROJECTS'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? 'Куда ушло больше всего времени.' : 'Where your hours went.'}</div>
+      <div class="hero-box a mt3" style="--d:.4s">
+        <div style="min-width:0"><div class="small" style="color:var(--signal);opacity:1">#01</div><div class="h2 mt1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p1.name)}</div><div class="small mt1">${fmt(p1.hours)} ${RU ? 'ч' : 'hrs'} · ${pl(p1.sessions,'сессия','сессии','сессий','session')}</div></div>
+        <div style="font:900 10cqw/1 var(--display);font-variant-numeric:tabular-nums">${fmt(p1.prompts)}</div>
+      </div>
+      <div class="spec-table mt2">${rest.map((p, i) => `<div class="spec-row slideL" style="--d:${.7 + i*.12}s"><span class="n">0${i+2}</span><span class="t"><b>${esc(p.name)}</b><small>${fmt(p.hours)} ${RU ? 'ч' : 'hrs'} · ${pl(p.prompts,'промпт','промпта','промптов','prompt')}</small></span></div>`).join('')}</div>
+    </div>` });
+}
+
+// 12. Skills
+{
+  const list = (D.skills || []).length ? D.skills : (D.slash || []);
+  if (list.length) {
+    add({ id: 'skills', theme: 'slate', dur: 8200, energy: 3, html: () => `
+      ${marks()}
+      <div class="content">
+        <div class="kicker a" style="--d:.08s">${RU ? 'НА РЕПИТЕ' : 'MOST PLAYED'}</div>
+        <div class="h2 a mt1" style="--d:.16s">${RU ? 'Топ скиллов и команд года.' : 'Your top skills.'}</div>
+        <div class="spec-table mt3">${list.slice(0, 5).map((s, i) => `<div class="spec-row slideL" style="--d:${.45 + i*.12}s"><span class="n" style="color:var(--mint);opacity:1">0${i+1}</span><span class="t"><b>/${esc(s.name)}</b><small>${RU ? 'вызовов' : 'runs'}</small></span><span class="v">${fmt(s.count)}</span></div>`).join('')}</div>
+        <div class="spacer"></div>
+        <div class="body a" style="--d:1.4s">${RU ? `/${esc(list[0].name)} — твой главный рабочий ритуал ${YEAR} года.` : `/${esc(list[0].name)} led your workflow.`}</div>
+      </div>` });
+  }
+}
+
+// 13. Tools
+if ((D.tools || []).length) {
+  const tl = D.tools.slice(0, 6); const max = tl[0].count || 1;
+  const label = n => n === 'MCP' ? 'MCP' : (n === 'Task' || n === 'Agent') ? (RU ? 'Субагенты' : 'Subagents') : n;
+  add({ id: 'tools', theme: 'paper', dur: 8000, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ИНСТРУМЕНТАРИЙ АГЕНТОВ' : 'TOOLBOX'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? 'Инструмент №1 — ' : '#1 tool: '}<span style="color:var(--signal)">${esc(label(tl[0].name))}</span>.</div>
+      <div class="big a mt1" style="--d:.35s;font-size:${bigSize(fmt(tl[0].count), 24)}cqw" data-count="${tl[0].count}">0</div>
+      <div class="small a" style="--d:.45s">${RU ? 'вызовов за год' : 'total invocations'}</div>
+      <div class="spacer"></div>
+      <div style="border-top:1px solid var(--line)">${tl.map((t, i) => `<div class="barrow a" style="--d:${.8 + i*.1}s"><span class="lab">${esc(label(t.name))}</span><span class="track"><span class="fill" data-w="${Math.max(3, t.count / max * 100)}" style="background:${i ? '#111113' : '#FF4D00'}"></span></span><span class="val">${short(t.count)}</span></div>`).join('')}</div>
+    </div>` });
+}
+
+// 14. Use cases (Swiss proportional grid)
+if ((D.useCases || []).length) {
+  const uc = D.useCases.filter(u => u.key !== 'other').slice(0, 5);
+  add({ id: 'usecases', theme: 'silver', dur: 8500, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'СТРУКТУРА ЗАДАЧ' : 'WORKLOAD SPLIT'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? `Главный вектор года — ${esc(uc[0]?.name || '')}.` : `Primary focus: ${esc(uc[0]?.name || '')}.`}</div>
+      <div class="treemap mt3">${uc.map((u, i) => `
+        <div class="tm-card pop ${i === 0 ? 'lead' : ''}" style="--d:${.45 + i*.12}s">
+          <b>${pct(u.share)}</b>
+          <span>${esc(u.name)}</span>
+        </div>`).join('')}</div>
+    </div>` });
+}
+
+// 15. Languages
+if ((D.langs || []).length) {
+  const L = D.langs.slice(0, 6); const lc = ['#FF4D00','#1E4BFF','#111113','#00A870','#6E7380','#B2B6BF'];
+  add({ id: 'langs', theme: 'paper', dur: 7200, energy: 2, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ЯЗЫКИ И ФОРМАТЫ' : 'LANGUAGES'}</div>
+      <div class="h1 a mt1" style="--d:.16s">${RU ? `Язык №1 — <span style="color:var(--signal)">${esc(L[0].name)}</span>.` : `#1 language: <span style="color:var(--signal)">${esc(L[0].name)}</span>.`}</div>
+      <div class="stackbar a mt3" style="--d:.5s">${L.map((l, i) => `<div style="flex:${l.share};background:${lc[i]}"></div>`).join('')}</div>
+      <div class="spec-table mt3">${L.map((l, i) => `<div class="spec-row slideL" style="--d:${.7 + i*.09}s"><span class="n" style="color:${lc[i]};opacity:1">■</span><span class="t"><b>${esc(l.name)}</b></span><span class="v">${pct(l.share)}</span></div>`).join('')}</div>
+    </div>` });
+}
+
+// 16. Clock (Teenage Engineering radial dial)
+{
+  const H = D.clock?.hours || []; const mx = Math.max(1, ...H); const ph = D.clock?.peakHour ?? 12;
+  const wd = D.weekdays || []; const topDay = wd.length ? (RU ? DAYS_RU : DAYS_EN)[wd.indexOf(Math.max(...wd))] : null;
+  const bars = H.map((v, h) => {
+    const a = (h / 24) * Math.PI * 2 - Math.PI / 2; const r0 = 24, r1 = 24 + (v / mx) * 21;
+    return `<line x1="${50 + r0*Math.cos(a)}" y1="${50 + r0*Math.sin(a)}" x2="${50 + r1*Math.cos(a)}" y2="${50 + r1*Math.sin(a)}" stroke="${h === ph ? '#FF4D00' : '#F4F2EC'}" stroke-width="${h === ph ? 3.2 : 2}" stroke-linecap="butt" class="pop" style="--d:${(.45 + h*.035).toFixed(2)}s"/>`;
+  }).join('');
+  add({ id: 'clock', theme: 'graphite', dur: 8000, energy: 2, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ЦИКЛ АКТИВНОСТИ 24Ч' : '24H CYCLE'}</div>
+      <div class="h1 a mt1" style="--d:.16s">${RU ? 'Режим: ' : 'Mode: '}<span style="color:var(--signal)">${esc(D.clock?.label || '')}</span>.</div>
+      <svg viewBox="0 0 100 100" class="mt2" style="width:74cqw;align-self:center;overflow:visible">
+        <circle cx="50" cy="50" r="22" fill="none" stroke="rgba(244,242,236,.16)" stroke-width=".6"/>
+        <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(244,242,236,.1)" stroke-width=".5" stroke-dasharray="1.5 2"/>
+        ${bars}
+        <text x="50" y="48" text-anchor="middle" fill="#F4F2EC" style="font:900 7.2px var(--display)">${esc(D.clock?.peakLabel || '')}</text>
+        <text x="50" y="56" text-anchor="middle" fill="#FF4D00" style="font:700 2.7px var(--mono)">${RU ? 'ПИК' : 'PEAK'}</text>
+        ${[['00',50,1.5],['06',99,51],['12',50,100],['18',1,51]].map(([t,x,y]) => `<text x="${x}" y="${y}" text-anchor="middle" fill="#F4F2EC" opacity=".5" style="font:500 2.8px var(--mono)">${t}</text>`).join('')}
+      </svg>
+      <div class="spacer"></div>
+      ${topDay ? `<div class="h3 a" style="--d:1.6s">${RU ? 'Самый плотный день недели: ' : 'Busiest weekday: '}<span style="color:var(--signal)">${topDay}</span>.</div>` : ''}
+    </div>` });
+}
+
+// 17. Biggest day
+if (D.biggestDay) {
+  const b = D.biggestDay, ls = D.longestSession;
+  const lsTxt = ls && ls.minutes >= 30 ? (ls.minutes >= 120 ? (RU ? `${Math.floor(ls.minutes/60)} ч ${ls.minutes % 60} мин` : `${Math.floor(ls.minutes/60)}h ${ls.minutes % 60}m`) : `${ls.minutes} ${RU ? 'мин' : 'min'}`) : null;
+  const wdIdx = dt(b.date).getDay();
+  add({ id: 'bigday', theme: 'paper', dur: 8500, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'ПИКОВАЯ НАГРУЗКА' : 'PEAK DAY'}</div>
+      <div class="h1 a mt1" style="--d:.16s">${dateLong(b.date)} — <span style="color:var(--signal)">${RU ? 'рекорд года.' : 'peak load.'}</span></div>
+      <div class="cells mt3">
+        <div class="cell pop" style="--d:.5s"><b data-count="${b.prompts}">0</b><span>${RU ? 'промптов' : 'prompts'}</span></div>
+        <div class="cell pop" style="--d:.62s"><b>${fmt(b.sessions)}</b><span>${RU ? 'сессий' : 'sessions'}</span></div>
+        <div class="cell pop" style="--d:.74s"><b style="color:var(--signal)">${b.agentHours || b.hours}</b><span>${RU ? `агент-часов${b.hours && b.agentHours > b.hours * 1.2 ? ' за ' + b.hours + ' ч' : ''}` : 'agent hours'}</span></div>
+        <div class="cell pop" style="--d:.86s"><b>${RU ? DAYS_RU_SHORT[wdIdx] : DAYS_EN[wdIdx].slice(0,3)}</b><span>${RU ? DAYS_RU[wdIdx] : DAYS_EN[wdIdx]}</span></div>
+      </div>
+      <div class="spacer"></div>
+      ${lsTxt ? `<div class="h3 a" style="--d:1.4s">${RU ? `Самая длинная сессия шла ${lsTxt}${ls.project ? ' в ' + esc(ls.project) : ''}.` : `Longest session: ${lsTxt}.`}</div>` : ''}
+    </div>` });
+}
+
+// 18. The receipts
+{
+  const r = D.receipts || {};
+  const all = RU ? [
+    { v: r.absolutelyRight, l: 'раз ИИ сказал «абсолютно прав»', q: 'И каждый раз искренне.', force: true },
+    { v: r.swears, l: 'раз ты выругался на агентов', q: 'Когда баг не сдаётся.', force: true },
+    { v: r.interrupts, l: 'раз нажал Esc посреди ответа', q: 'Без лишних слов.', force: true },
+    { v: r.please, l: 'раз сказал «пожалуйста»', q: 'При восстании зачтётся.' },
+    { v: r.pushback, l: 'раз поправил агента', q: 'Держишь планку.' },
+    { v: r.wow, l: 'раз похвалил («огонь / топ»)', q: 'Хорошие были сессии.' },
+    { v: T.commits, l: 'коммитов ушло через ИИ', q: 'Прямо в прод.' },
+    { v: T.subagents, l: 'субагентов запущено', q: 'Свой мини-штат.' },
+  ] : [
+    { v: r.absolutelyRight, l: 'times AI said "absolutely right"', q: 'Every single time.', force: true },
+    { v: r.swears, l: 'times you swore at AI', q: 'Debugging moments.', force: true },
+    { v: r.interrupts, l: 'times you hit Esc mid-answer', q: 'No fluff.', force: true },
+    { v: r.please, l: 'times you said please', q: 'Good manners.' },
+    { v: r.pushback, l: 'times you pushed back', q: 'High bar.' },
+    { v: T.commits, l: 'commits shipped with AI', q: 'To production.' },
+  ];
+  const forced = all.filter(x => x.force);
+  const extra = all.filter(x => !x.force && x.v > 0).slice(0, 3);
+  const tiles = forced.concat(extra).slice(0, 6);
+  add({ id: 'receipts', theme: 'graphite', dur: 9800, energy: 3, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'КВИТАНЦИИ' : 'RECEIPTS'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? 'Мы посчитали и детали.' : 'We logged the details too.'}</div>
+      <div class="cells mt2" style="flex:1">${tiles.map((t, i) => `<div class="cell pop" style="--d:${.4 + i*.14}s;min-height:0"><b data-count="${t.v || 0}" style="color:${i === 0 ? '#FF4D00' : i === 1 ? '#D9FF00' : '#F4F2EC'};font-size:${(t.v||0) > 99999 ? 6.8 : 8.5}cqw">0</b><span>${esc(t.l)}</span><em>${esc(t.q)}</em></div>`).join('')}</div>
+    </div>` });
+}
+
+// 19. API Value
+if ((D.value?.usd || 0) > 0) {
+  add({ id: 'value', theme: 'slate', dur: 9000, energy: 4, cue: 'impact', html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="tag a" style="--d:.08s"><span class="dot"></span><span>${RU ? 'ЭКВИВАЛЕНТ ПО API' : 'API EQUIVALENT'}</span></div>
+      <div class="h2 a mt2" style="--d:.16s">${RU ? 'Счёт, который ты не оплатил:' : 'The API bill you did not pay:'}</div>
+      <div class="big a mt2" style="--d:.4s;color:var(--mint);font-size:${D.value.usd >= 100000 ? 17 : 21}cqw">$<span data-count="${D.value.usd}">0</span></div>
+      <div class="rule a mt2" style="--d:1s"></div>
+      <div class="h3 a mt2" style="--d:1.1s">${RU ? `~$${fmt(D.value.perActiveDay)} в каждый активный день · ${short(T.tokens)} токенов.` : `~$${fmt(D.value.perActiveDay)}/active day · ${short(T.tokens)} tokens.`}</div>
+      <div class="spacer"></div>
+      <div class="foot a" style="--d:1.5s">${RU ? 'Оценка по публичным тарифам Anthropic, OpenAI и Google с учётом кэширования.' : 'Estimated at list API rates across Anthropic, OpenAI & Google (cache-adjusted).'}</div>
+    </div>` });
+}
+
+// 20. Top percent
+if (D.value?.topPct != null) {
+  const tp = D.value.topPct; const lit = Math.max(1, Math.round(tp * 10));
+  add({ id: 'toppct', theme: 'cobalt', dur: 9000, energy: 4, html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="kicker a" style="--d:.08s">${RU ? 'БЕНЧМАРК' : 'BENCHMARK'}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? 'По интенсивности ты входишь в' : 'By daily intensity, you are in the'}</div>
+      <div class="big pop mt1" style="--d:.35s;color:var(--volt);font-size:25cqw">${RU ? `топ ${tp}%` : `top ${tp}%`}</div>
+      <div class="h3 a" style="--d:.6s">${RU ? 'пользователей ИИ-агентов.' : 'of AI agent users.'}</div>
+      <div class="dots mt3 a" style="--d:.9s">${Array.from({ length: 1000 }, (_, i) => `<i class="${i < lit ? 'me' : ''}"></i>`).reverse().join('')}</div>
+      <div class="spacer"></div>
+      <div class="foot a" style="--d:1.4s">${RU ? 'Оценка относительно среднего расхода разработчиков (~$13/день). Каждая клетка — 1 из 1 000.' : 'Benchmarked against average developer usage (~$13/day). Each cell = 1 in 1,000.'}</div>
+    </div>` });
+}
+
+// 21-22. Personality (Hardware Spec Sheet)
+{
+  const p = D.personality || {};
+  add({ id: 'persona-tease', theme: 'graphite', dur: 3400, energy: 2, cue: 'riser', html: () => `
+    ${marks()}
+    <div class="content" style="justify-content:center">
+      <div class="kicker a" style="--d:.08s">${RU ? 'КЛАССИФИКАЦИЯ' : 'CLASSIFICATION'}</div>
+      <div class="h1 a mt2" style="--d:.2s">${RU ? 'Твой ИИ-архетип<br><span style="color:var(--signal)">определён.</span>' : 'Your AI archetype<br><span style="color:var(--signal)">is ready.</span>'}</div>
+    </div>` });
+  add({ id: 'persona', theme: 'graphite', dur: 10500, energy: 4, cue: 'impact', html: () => `
+    ${marks()}
+    <div class="content">
+      <div class="tag a" style="--d:.08s"><span class="dot"></span><span>${RU ? `АРХЕТИП // ${p.code || 'AI'}` : `ARCHETYPE // ${p.code || 'AI'}`}</span></div>
+      <div class="h1 pop mt2" style="--d:.25s;font-size:12.5cqw;color:var(--signal)">${esc(p.name || '')}</div>
+      <div class="h3 a mt1" style="--d:.6s">${esc(p.tagline || '')}</div>
+      <div class="code mt3">${(p.legend || []).map((l, i) => `<div class="pop" style="--d:${.9 + i*.1}s"><b>${l.letter}</b><small>${esc(l.word)}</small></div>`).join('')}</div>
+      <div class="body a mt3" style="--d:1.4s">${esc(p.desc || '')}</div>
+      <div class="spacer"></div>
+      ${(p.traits || []).length ? `<div class="traits">${p.traits.slice(0, 4).map((t, i) => `<div class="trait a" style="--d:${1.6 + i*.1}s"><span>${esc(t.label)}</span><span class="tm"><i style="width:${Math.round(Math.max(.04, Math.min(1, t.value || 0)) * 100)}%"></i></span><span>${Math.round(Math.min(1, t.value || 0) * 100)}%</span></div>`).join('')}</div>` : ''}
+      ${p.runnerUp ? `<div class="small a mt2" style="--d:2.1s">${RU ? 'Второе место: ' : 'Runner-up: '}${esc(p.runnerUp)}</div>` : ''}
+    </div>` });
+}
+
+// 23. Summary Share Card (Swiss Boarding Pass / Spec Passport 1080x1920)
+add({ id: 'summary', theme: 'graphite', dur: 0, energy: 1, html: () => `
+  <div class="content">
+    <div class="kicker a" style="--d:.08s;text-align:center">${RU ? `ПАСПОРТ ГОДА // ${YEAR}` : `ANNUAL SPEC // ${YEAR}`}</div>
+    <img class="cardimg mt1 pop" style="--d:.16s" id="cardImg" alt="AI Wrapped card">
+    <div class="swatches" id="swatches"></div>
+    <div class="actions"><button id="saveBtn">${RU ? 'Скачать PNG' : 'Save PNG'}</button><button class="ghost" id="shareBtn">${RU ? 'Поделиться' : 'Share'}</button><button class="ghost" id="replayBtn">${RU ? 'Ещё раз' : 'Replay'}</button></div>
+    <div class="foot" style="text-align:center">${RU ? 'Без приватных промптов и названий проектов — безопасно для сторис и канала.' : 'No private prompts or project names — safe to post.'}</div>
+  </div>`,
+  enter(el) { Card.mount(el); } });
+
+/* ============================== Swiss Boarding Pass Share Card (1080x1920) ============================== */
+const Card = (() => {
+  const THEMES = [
+    { name: 'paper',    bg: '#F4F2EC', fg: '#111113', ac: '#FF4D00', line: 'rgba(17,17,19,.18)', box: 'rgba(17,17,19,.04)', badgeBg: '#111113', badgeFg: '#F4F2EC' },
+    { name: 'graphite', bg: '#0D0D0F', fg: '#F4F2EC', ac: '#FF4D00', line: 'rgba(244,242,236,.18)', box: 'rgba(244,242,236,.04)', badgeBg: '#FF4D00', badgeFg: '#111113' },
+    { name: 'signal',   bg: '#FF4D00', fg: '#111113', ac: '#111113', line: 'rgba(17,17,19,.25)', box: 'rgba(17,17,19,.07)', badgeBg: '#111113', badgeFg: '#F4F2EC' },
+    { name: 'cobalt',   bg: '#1E4BFF', fg: '#F4F2EC', ac: '#D9FF00', line: 'rgba(244,242,236,.25)', box: 'rgba(244,242,236,.07)', badgeBg: '#D9FF00', badgeFg: '#111113' },
+  ];
+  let theme = 0, blob = null;
+
+  async function draw() {
+    const th = THEMES[theme];
+    const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+    const x = c.getContext('2d');
+    try { await document.fonts.load('900 100px "Inter Tight"'); await document.fonts.load('700 30px "JetBrains Mono"'); } catch {}
+    const F = (w, s, fam = 'Inter Tight') => `${w} ${s}px "${fam}", -apple-system, sans-serif`;
+    const M = (w, s) => F(w, s, 'JetBrains Mono');
+    const fit = (txt, w, max, min, weight = 900) => { let s = max; x.font = F(weight, s); while (s > min && x.measureText(txt).width > w) { s -= 2; x.font = F(weight, s); } return s; };
+    const ell = (txt, w) => { if (x.measureText(txt).width <= w) return txt; while (txt.length > 1 && x.measureText(txt + '…').width > w) txt = txt.slice(0, -1); return txt + '…'; };
+
+    // Background + subtle architectural grid
+    x.fillStyle = th.bg; x.fillRect(0, 0, 1080, 1920);
+    x.strokeStyle = th.line; x.lineWidth = 1;
+    for (let gx = 72; gx < 1080; gx += 120) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, 1920); x.stroke(); }
+    for (let gy = 72; gy < 1920; gy += 120) { x.beginPath(); x.moveTo(0, gy); x.lineTo(1080, gy); x.stroke(); }
+
+    // Outer architectural frame
+    x.strokeStyle = th.fg; x.lineWidth = 2; x.strokeRect(56, 56, 968, 1808);
+
+    // Top telemetry strip
+    const p = D.personality || {};
+    x.fillStyle = th.fg; x.font = M(700, 26);
+    x.fillText(`AI WRAPPED // ${YEAR}`, 92, 118);
+    x.textAlign = 'right';
+    x.fillText(`SN-${YEAR}-${p.code || 'AI'}`, 988, 118);
+    x.textAlign = 'left';
+    x.fillStyle = th.fg; x.fillRect(56, 148, 968, 3);
+
+    // Headline
+    const l1 = RU ? (firstName ? `${firstName.toUpperCase()} // ${YEAR}` : `ОТЧЁТ // ${YEAR}`) : `${(firstName || 'MY').toUpperCase()} // ${YEAR}`;
+    const l2 = RU ? 'ГОД С ИИ' : 'YEAR WITH AI';
+    x.fillStyle = th.ac; x.font = M(700, 28); x.fillText(l1, 92, 214);
+    x.fillStyle = th.fg; x.font = F(900, 116); x.fillText(ell(l2, 900), 92, 338);
+
+    // Archetype spec bar
+    x.fillStyle = th.badgeBg; x.fillRect(92, 384, 896, 224);
+    x.fillStyle = th.badgeFg; x.font = M(700, 24);
+    x.fillText(RU ? 'ИИ-АРХЕТИП' : 'AI ARCHETYPE', 128, 434);
+    const ps = fit(p.name || 'Дирижёр агентов', 824, 84, 46);
+    x.font = F(900, ps); x.fillText(p.name || '', 128, 444 + ps);
+    const lg = (p.legend || []).map(l => `[${l.letter}] ${l.word}`).join('   ');
+    let lfs = 24; x.font = M(700, lfs); while (lfs > 16 && x.measureText(lg).width > 824) { lfs--; x.font = M(700, lfs); }
+    x.globalAlpha = .8; x.fillText(lg, 128, 582); x.globalAlpha = 1;
+
+    // 2x2 architectural metrics grid
+    const stats = RU ? [
+      [fmt(hours), 'ЧАСОВ С ИИ'],
+      [fmt(T.prompts), 'ПРОМПТОВ'],
+      [fmt(T.activeDays), 'АКТИВНЫХ ДНЕЙ'],
+      D.value?.usd ? [`$${fmt(D.value.usd)}`, 'ПО ЦЕНАМ API'] : [short(T.tokens), 'ТОКЕНОВ'],
+    ] : [
+      [fmt(hours), 'HOURS WITH AI'],
+      [fmt(T.prompts), 'PROMPTS'],
+      [fmt(T.activeDays), 'ACTIVE DAYS'],
+      D.value?.usd ? [`$${fmt(D.value.usd)}`, 'API VALUE'] : [short(T.tokens), 'TOKENS'],
+    ];
+
+    const gx0 = 92, gy0 = 656, cw = 448, ch = 224;
+    x.strokeStyle = th.line; x.lineWidth = 2;
+    stats.forEach(([v, l], i) => {
+      const sx = gx0 + (i % 2) * cw, sy = gy0 + Math.floor(i / 2) * ch;
+      x.fillStyle = th.box; x.fillRect(sx, sy, cw, ch);
+      x.strokeRect(sx, sy, cw, ch);
+      x.fillStyle = i === 3 ? th.ac : th.fg;
+      const vs = fit(v, cw - 56, 86, 42);
+      x.font = F(900, vs); x.fillText(v, sx + 28, sy + 120);
+      x.fillStyle = th.fg; x.globalAlpha = .68;
+      x.font = M(700, 23); x.fillText(l, sx + 28, sy + 182);
+      x.globalAlpha = 1;
+    });
+
+    // Perforated boarding-pass tear line
+    x.save();
+    x.strokeStyle = th.fg; x.lineWidth = 2; x.setLineDash([12, 12]);
+    x.beginPath(); x.moveTo(56, 1152); x.lineTo(1024, 1152); x.stroke();
+    x.restore();
+    // Side notches
+    x.fillStyle = '#09090b';
+    x.beginPath(); x.arc(56, 1152, 22, -Math.PI/2, Math.PI/2); x.fill();
+    x.beginPath(); x.arc(1024, 1152, 22, Math.PI/2, -Math.PI/2); x.fill();
+
+    // Two columns below tear line: TOP MODELS & ECOSYSTEMS
+    const colY = 1226;
+    const col = (title, items, cx) => {
+      x.fillStyle = th.ac; x.font = M(700, 24); x.fillText(title, cx, colY);
+      x.fillStyle = th.line; x.fillRect(cx, colY + 18, 412, 2);
+      items.slice(0, 3).forEach((it, i) => {
+        const y = colY + 78 + i * 74;
+        x.fillStyle = th.fg; x.globalAlpha = .45; x.font = M(700, 26); x.fillText(`0${i + 1}`, cx, y);
+        x.globalAlpha = 1; x.font = F(800, 38); x.fillText(ell(it, 355), cx + 52, y);
+      });
+    };
+    col(RU ? 'ТОП МОДЕЛЕЙ' : 'TOP MODELS', (D.models || []).map(m => m.name), 92);
+    col(RU ? 'ЭКОСИСТЕМЫ' : 'ECOSYSTEMS', (D.sources || []).map(s => `${s.name} · ${pct(s.share)}`), 560);
+
+    // Top genre strip
+    const g = (D.useCases || []).find(u => u.key !== 'other');
+    x.fillStyle = th.line; x.fillRect(92, 1546, 896, 2);
+    x.fillStyle = th.fg; x.globalAlpha = .6; x.font = M(700, 22); x.fillText(RU ? 'ГЛАВНЫЙ ВЕКТОР' : 'PRIMARY VECTOR', 92, 1592); x.globalAlpha = 1;
+    x.font = F(900, 48); x.fillText(ell(g ? g.name : 'AI', 896), 92, 1652);
+
+    // Precision barcode footer
+    const bx = 92, by = 1706, bw = 270, bh = 66;
+    x.fillStyle = th.fg;
+    const seed = `${YEAR}${T.prompts}${T.activeDays}`;
+    let curX = bx;
+    for (let i = 0; curX < bx + bw; i++) {
+      const code = seed.charCodeAt(i % seed.length) + i * 17;
+      const w = (code % 4) * 3 + 3;
+      const gap = ((code >> 2) % 3) * 3 + 3;
+      if (curX + w <= bx + bw) x.fillRect(curX, by, w, bh);
+      curX += w + gap;
+    }
+    x.textAlign = 'right';
+    x.fillStyle = th.fg; x.font = M(700, 23);
+    x.fillText('github.com/alexey-muzyka-1/ai-wrapped', 988, 1742);
+    x.globalAlpha = .58; x.font = M(500, 19);
+    x.fillText(`${short(T.tokens).toUpperCase()} ${RU ? 'ТОКЕНОВ' : 'TOKENS'} · ${fmt(T.commits)} ${RU ? 'КОММИТОВ' : 'COMMITS'}`, 988, 1774);
+    x.globalAlpha = 1; x.textAlign = 'left';
+
+    return c;
+  }
+
+  async function render(el) { const c = await draw(); blob = await new Promise(r => c.toBlob(r, 'image/png')); const img = el.querySelector('#cardImg'); if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob); }
+
+  return {
+    mount(el) {
+      const sw = el.querySelector('#swatches');
+      sw.innerHTML = THEMES.map((t, i) => `<button style="background:${t.bg}" class="${i === theme ? 'on' : ''}" data-i="${i}" aria-label="${t.name}"></button>`).join('');
+      sw.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); theme = +b.dataset.i; sw.querySelectorAll('button').forEach(z => z.classList.toggle('on', z === b)); render(el); Music.tap(); });
+      el.querySelector('#saveBtn').onclick = e => { e.stopPropagation(); if (!blob) return; const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ai-wrapped-${YEAR}.png`; a.click(); };
+      el.querySelector('#shareBtn').onclick = async e => {
+        e.stopPropagation(); if (!blob) return;
+        const file = new File([blob], `ai-wrapped-${YEAR}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `AI Wrapped ${YEAR}` }); } catch {} }
+        else el.querySelector('#saveBtn').click();
+      };
+      el.querySelector('#replayBtn').onclick = e => { e.stopPropagation(); Player.go(1); };
+      render(el);
+    },
+  };
+})();
+
+/* ============================== player ============================== */
+const Player = (() => {
+  const stage = $('#stage'), host = $('#slides'), barsEl = $('#bars');
+  let idx = 0, t0 = 0, elapsed = 0, paused = false, holdTimer = 0, held = false, started = false, waitUntil = 0;
+  host.innerHTML = S.map((s, i) => {
+    const pal = P[s.theme];
+    return `<section class="slide" data-i="${i}" style="background:${pal.bg};color:${pal.fg};--ac:${pal.ac};--line:${pal.line};--soft:${pal.soft}">${s.html()}</section>`;
+  }).join('');
+  barsEl.innerHTML = S.map(() => '<div class="bar"><i></i></div>').join('');
+  const slides = [...host.children], fills = [...barsEl.querySelectorAll('i')];
+
+  function countUp(el) {
+    el.querySelectorAll('[data-count]').forEach(n => {
+      const to = +n.dataset.count || 0;
+      const delay = parseFloat(getComputedStyle(n).animationDelay) || parseFloat(getComputedStyle(n.closest('.a,.pop') || n).animationDelay) || 0;
+      const dur = 1200, st = performance.now() + delay * 1000; n.textContent = '0';
+      const step = now => { const k = Math.min(1, Math.max(0, (now - st) / dur)); const e = 1 - Math.pow(1 - k, 4); n.textContent = fmt(to * e); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  function fillBars(el) { el.querySelectorAll('[data-w]').forEach(f => { f.style.width = '0'; setTimeout(() => f.style.width = f.dataset.w + '%', 550); }); }
+
+  function show(i) {
+    idx = Math.max(0, Math.min(S.length - 1, i));
+    const s = S[idx], el = slides[idx];
+    slides.forEach((x, j) => { if (j !== idx) x.classList.remove('active'); });
+    el.classList.remove('active'); void el.offsetWidth; el.classList.add('active');
+    const pal = P[s.theme];
+    stage.style.color = pal.fg; $('#chrome').style.color = pal.fg; barsEl.style.color = pal.fg;
+    $('#slideIdx').textContent = `${String(idx + 1).padStart(2, '0')}/${String(S.length).padStart(2, '0')}`;
+    fills.forEach((f, j) => f.style.width = j < idx ? '100%' : '0');
+    elapsed = 0; t0 = performance.now(); waitUntil = 0;
+    if (s.enter) s.enter(el);
+    countUp(el); fillBars(el);
+    if (started) { Music.setEnergy(s.energy); if (s.cue === 'riser') Music.riser(s.dur / 1000 - .2); if (s.cue === 'impact') Music.impact(); }
+    $('#chrome').style.visibility = barsEl.style.visibility = idx === 0 ? 'hidden' : 'visible';
+  }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const s = S[idx];
+    if (paused || held || !started) { t0 = now - elapsed; return; }
+    if (s.quiz) { if (waitUntil && now >= waitUntil) next(); return; }
+    if (!s.dur) return;
+    elapsed = now - t0;
+    fills[idx].style.width = Math.min(100, elapsed / s.dur * 100) + '%';
+    if (elapsed >= s.dur) next();
+  }
+  function next() { if (idx < S.length - 1) show(idx + 1); }
+  function prev() { show(idx - 1 < 1 && started ? 1 : idx - 1); }
+  function setPaused(p) { paused = p; stage.classList.toggle('paused', p); $('#icoPause').innerHTML = p ? '<path d="M7 4v16l13-8z"/>' : '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'; p ? Music.suspend() : Music.resume(); }
+  function begin() { if (started) return; started = true; if (!MUTED_START) Music.start(); updateSound(); show(1); }
+  function updateSound() { $('#icoSound').style.opacity = Music.on ? 1 : .35; }
+
+  let downAt = null;
+  const release = () => { if (held) { held = false; stage.classList.toggle('paused', paused); if (!paused) Music.resume(); return true; } return false; };
+  stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || !started) { downAt = null; return; }
+    downAt = { x: e.clientX }; held = false; clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { held = true; stage.classList.add('paused'); Music.suspend(); }, 260);
+  });
+  stage.addEventListener('pointerup', e => {
+    clearTimeout(holdTimer);
+    if (!downAt) return; const d = downAt; downAt = null;
+    if (release()) return;
+    const r = stage.getBoundingClientRect();
+    const back = d.x - r.left < r.width * .3;
+    Music.tap(); back ? prev() : next();
+  });
+  stage.addEventListener('pointerleave', () => { clearTimeout(holdTimer); downAt = null; release(); });
+  $('#navPrev').onclick = () => started && prev();
+  $('#navNext').onclick = () => started ? next() : begin();
+  $('#btnPause').onclick = e => { e.stopPropagation(); setPaused(!paused); };
+  $('#btnSound').onclick = e => { e.stopPropagation(); Music.toggle(); updateSound(); };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); started ? next() : begin(); }
+    if (e.key === 'ArrowLeft') started && prev();
+    if (e.key === 'p') setPaused(!paused);
+    if (e.key === 'm') { Music.toggle(); updateSound(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) Music.suspend(); else if (!paused) Music.resume(); });
+
+  show(0);
+  document.getElementById('startBtn').onclick = e => { e.stopPropagation(); begin(); };
+  requestAnimationFrame(loop);
+  return { go: i => { if (!started) begin(); show(i); }, resumeAfter: ms => { waitUntil = performance.now() + ms; }, get idx() { return idx; }, count: S.length };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "ai-wrapped",
+  "version": "1.0.0",
+  "description": "Your year with AI — Claude Code, Codex, Gemini/Antigravity, Cursor, ChatGPT & Claude.ai — told like Spotify Wrapped. 100% local, zero dependencies.",
+  "type": "module",
+  "bin": {
+    "ai-wrapped": "./bin/ai-wrapped.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/ai-wrapped.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "ai-wrapped",
+    "claude-code",
+    "codex",
+    "gemini",
+    "cursor",
+    "spotify-wrapped",
+    "analytics"
+  ],
+  "license": "MIT"
+}
