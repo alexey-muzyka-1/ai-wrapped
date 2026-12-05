@@ -7,7 +7,8 @@
     "ai-wrapped": "./bin/ai-wrapped.mjs"
   },
   "scripts": {
-    "start": "node ./bin/ai-wrapped.mjs"
+    "start": "node ./bin/ai-wrapped.mjs",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18.0.0"

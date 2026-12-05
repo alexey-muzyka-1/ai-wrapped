@@ -180,7 +180,7 @@ body{display:grid;place-items:center}
 "use strict";
 const raw = document.getElementById('wrapped-data').textContent.trim();
 let D; try { D = JSON.parse(raw); } catch { D = null; }
-if (!D) { D = { year: 2026, lang: 'ru', name: 'Алексей', totals: {}, sources: [], models: [] }; }
+if (!D) { D = { year: new Date().getFullYear(), lang: 'ru', name: 'Ты', totals: {}, sources: [], models: [] }; }
 const RU = (D.lang || 'ru') === 'ru';
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.title = RU ? `AI Wrapped ${D.year} — Твой год с ИИ` : `AI Wrapped ${D.year}`;
@@ -359,7 +359,7 @@ if ((D.sources || []).length > 1) {
     ${marks()}
     <div class="content">
       <div class="kicker a" style="--d:.08s">${RU ? 'АРХИТЕКТУРА СТЕКА' : 'AI ECOSYSTEMS'}</div>
-      <div class="h2 a mt1" style="--d:.16s">${RU ? `${srcs.length} экосистемы в работе.<br>Главный движок — <span style="color:var(--signal)">${esc(topS.name)}</span>.` : `${srcs.length} AI ecosystems.<br>Primary engine: <span style="color:var(--signal)">${esc(topS.name)}</span>.`}</div>
+      <div class="h2 a mt1" style="--d:.16s">${RU ? `${pl(srcs.length,'экосистема','экосистемы','экосистем','AI ecosystem')} в работе.<br>Главный движок — <span style="color:var(--signal)">${esc(topS.name)}</span>.` : `${srcs.length} AI ecosystems.<br>Primary engine: <span style="color:var(--signal)">${esc(topS.name)}</span>.`}</div>
       <div class="stackbar a mt3" style="--d:.45s">${srcs.map((s, i) => `<div style="flex:${Math.max(0.03, s.share)};background:${ecoCols[i % ecoCols.length]}"></div>`).join('')}</div>
       <div class="spec-table mt3">${srcs.map((s, i) => `
         <div class="spec-row slideL" style="--d:${.65 + i*.12}s">
@@ -388,9 +388,10 @@ add({ id: 'days', theme: 'silver', dur: 8500, energy: 2, html: () => {
     }
     return `<div class="mon"><div class="mn">${mn}</div><div class="cal">${cells.join('')}</div></div>`;
   }).join('');
+  const daysInYear = ((YEAR % 4 === 0 && YEAR % 100 !== 0) || YEAR % 400 === 0) ? 366 : 365;
   return `${marks()}<div class="content">
     <div class="kicker a" style="--d:.08s">${RU ? 'МАТРИЦА АКТИВНОСТИ' : 'ACTIVITY MATRIX'}</div>
-    <div class="h1 a mt1" style="--d:.16s">${RU ? `Активных дней: <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> из 365.` : `Active on <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> days.`}</div>
+    <div class="h1 a mt1" style="--d:.16s">${RU ? `Активных дней: <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> из ${daysInYear}.` : `Active on <span style="color:var(--cobalt)">${fmt(T.activeDays)}</span> days.`}</div>
     <div class="months mt3">${months}</div>
     <div class="spacer"></div>
     ${T.longestStreak > 1 ? `<div class="h3 a" style="--d:1.8s">${RU ? `Максимальный стрик: <span style="color:var(--signal)">${pl(T.longestStreak,'день','дня','дней','day')}</span> подряд${T.streakEnd ? ' (до ' + dateLong(T.streakEnd) + ')' : ''}.` : `Longest streak: ${pl(T.longestStreak,'','','','day')} in a row.`}</div>` : ''}
@@ -402,13 +403,13 @@ add({ id: 'days', theme: 'silver', dur: 8500, energy: 2, html: () => {
   const actual = useHours ? hours : (T.prompts || 0);
   const nice = n => { if (n < 10) return Math.max(1, Math.round(n)); const p = Math.pow(10, Math.floor(Math.log10(n)) - 1); return Math.round(n / p) * p; };
   let opts = [actual, nice(actual * 0.42), nice(actual * 2.4)];
-  if (new Set(opts).size < 3) opts = [actual, actual + 15, Math.max(1, Math.round(actual / 3))];
+  if (new Set(opts).size < 3) opts = [actual, actual + Math.max(2, Math.round(actual * 0.6)), actual + Math.max(5, Math.round(actual * 1.8))];
   opts = opts.map(v => ({ v, right: v === actual })).sort(() => Math.random() - .5);
   add({ id: 'quiz', theme: 'cobalt', dur: 0, energy: 2, quiz: true, html: () => `
     ${marks()}
     <div class="content">
       <div class="tag a" style="--d:.08s"><span class="dot"></span><span>${RU ? 'ПРОВЕРКА ИНТУИЦИИ' : 'CALIBRATION'}</span></div>
-      <div class="h2 a mt2" style="--d:.16s">${RU ? (useHours ? 'Сколько часов ты провёл в работе с нейронками в 2026?' : 'Сколько промптов ты отправил за год?') : (useHours ? 'How many hours did you spend with AI this year?' : 'How many prompts did you send?')}</div>
+      <div class="h2 a mt2" style="--d:.16s">${RU ? (useHours ? `Сколько часов ты провёл в работе с нейронками в ${YEAR}?` : 'Сколько промптов ты отправил за год?') : (useHours ? `How many hours did you spend with AI in ${YEAR}?` : 'How many prompts did you send?')}</div>
       <div class="spacer"></div>
       <div class="opts">${opts.map((o, i) => `<button class="opt a" style="--d:${.4 + i*.12}s" data-right="${o.right}"><span>${fmt(o.v)}</span><span class="mark"></span></button>`).join('')}</div>
       <div class="h3 mt2" id="quizMsg" style="min-height:8cqw"></div>
@@ -440,7 +441,7 @@ add({ id: 'hours', theme: 'signal', dur: 8200, energy: 3, cue: 'impact', html: (
     <div class="h2 a mt1" style="--d:.4s">${RU ? (useMin ? 'минут чистого времени с ИИ.' : 'часов чистого времени с ИИ.') : (useMin ? 'minutes with AI.' : 'wall-clock hours with AI.')}</div>
     <div class="spacer"></div>
     <div class="rule a" style="--d:1.2s"></div>
-    <div class="h3 a mt2" style="--d:1.35s">${RU ? `Это ${hours >= 48 ? pl(Math.round(hours/24),'полный день','полных дня','полных дней','full day') : pl(Math.max(1,Math.round(hours/8)),'рабочий день','рабочих дня','рабочих дней','workday')} без перерыва.` : `That's ${fmt(Math.round(hours/24))} full days straight.`}</div>
+    <div class="h3 a mt2" style="--d:1.35s">${RU ? `Это ${hours >= 48 ? pl(Math.round(hours/24),'полный день','полных дня','полных дней','full day') : pl(Math.max(1,Math.round(hours/8)),'рабочий день','рабочих дня','рабочих дней','workday')} без перерыва.` : (hours >= 24 ? `That's ${pl(Math.round(hours/24),'','','','full day')} straight.` : `That's ${pl(Math.max(1,Math.round(hours/8)),'','','','workday')} of focused time.`)}</div>
     ${T.agentHours > hours * 1.15 ? `<div class="body a mt1" style="--d:1.8s">${RU ? `За счёт параллельных тредов агенты наработали <b>${pl(T.agentHours,'час','часа','часов','hour')}</b>.` : `With parallel threads, agents logged <b>${fmt(T.agentHours)} hours</b>.`}</div>` : ''}
   </div>` });
 
@@ -527,11 +528,12 @@ if ((D.tools || []).length) {
       <div class="small a" style="--d:.45s">${RU ? 'вызовов за год' : 'total invocations'}</div>
       <div class="spacer"></div>
       <div style="border-top:1px solid var(--line)">${tl.map((t, i) => `<div class="barrow a" style="--d:${.8 + i*.1}s"><span class="lab">${esc(label(t.name))}</span><span class="track"><span class="fill" data-w="${Math.max(3, t.count / max * 100)}" style="background:${i ? '#111113' : '#FF4D00'}"></span></span><span class="val">${short(t.count)}</span></div>`).join('')}</div>
+      ${(D.mcp || []).length ? `<div class="foot a" style="--d:1.5s">MCP: ${D.mcp.slice(0, 4).map(m => `${esc(m.name)} (${short(m.count)})`).join(' · ')}</div>` : ''}
     </div>` });
 }
 
 // 14. Use cases (Swiss proportional grid)
-if ((D.useCases || []).length) {
+if ((D.useCases || []).some(u => u.key !== 'other')) {
   const uc = D.useCases.filter(u => u.key !== 'other').slice(0, 5);
   add({ id: 'usecases', theme: 'silver', dur: 8500, energy: 3, html: () => `
     ${marks()}
@@ -789,10 +791,12 @@ const Card = (() => {
     x.strokeStyle = th.fg; x.lineWidth = 2; x.setLineDash([12, 12]);
     x.beginPath(); x.moveTo(56, 1152); x.lineTo(1024, 1152); x.stroke();
     x.restore();
-    // Side notches
-    x.fillStyle = '#09090b';
+    // Transparent boarding-pass side notches
+    x.save();
+    x.globalCompositeOperation = 'destination-out';
     x.beginPath(); x.arc(56, 1152, 22, -Math.PI/2, Math.PI/2); x.fill();
     x.beginPath(); x.arc(1024, 1152, 22, Math.PI/2, -Math.PI/2); x.fill();
+    x.restore();
 
     // Two columns below tear line: TOP MODELS & ECOSYSTEMS
     const colY = 1226;
@@ -829,8 +833,12 @@ const Card = (() => {
     x.textAlign = 'right';
     x.fillStyle = th.fg; x.font = M(700, 23);
     x.fillText('github.com/alexey-muzyka-1/ai-wrapped', 988, 1742);
+    const footParts = [];
+    if (T.tokens > 0) footParts.push(`${short(T.tokens).toUpperCase()} ${RU ? 'ТОКЕНОВ' : 'TOKENS'}`);
+    if (T.commits > 0) footParts.push(`${fmt(T.commits)} ${RU ? 'КОММИТОВ' : 'COMMITS'}`);
+    if (!footParts.length) footParts.push(`${fmt(T.sessions || T.prompts)} ${RU ? 'СЕССИЙ' : 'SESSIONS'}`);
     x.globalAlpha = .58; x.font = M(500, 19);
-    x.fillText(`${short(T.tokens).toUpperCase()} ${RU ? 'ТОКЕНОВ' : 'TOKENS'} · ${fmt(T.commits)} ${RU ? 'КОММИТОВ' : 'COMMITS'}`, 988, 1774);
+    x.fillText(footParts.join(' · '), 988, 1774);
     x.globalAlpha = 1; x.textAlign = 'left';
 
     return c;

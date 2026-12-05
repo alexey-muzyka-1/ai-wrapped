@@ -2,7 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GAP_CAP_MS, categorize, dayKey, inc, newAgg, scorePrompt, scoreReply, projectName, detectLangFromPath } from '../common.mjs';
+import { GAP_CAP_MS, categorize, classifyMcpServer, dayKey, inc, newAgg, scorePrompt, scoreReply, projectName, detectLangFromPath, isHarnessPath } from '../common.mjs';
 
 const { files, year } = workerData;
 
@@ -26,7 +26,9 @@ const markMinutes = (from, to) => {
   for (let i = a; i <= b; i++) minuteMap[i] = 1;
 };
 
-const seenMsgIds = new Set();
+const msgUsageById = new Map();
+const seenToolIds = new Set();
+const seenTextBlocks = new Set();
 const seenPrompts = new Set();
 const fileSet = new Set();
 const day = k => (A.days[k] ||= { prompts: 0, msgs: 0, minutes: 0, tokens: 0, sessions: 0 });
@@ -37,7 +39,6 @@ function humanText(content) {
   const parts = [];
   for (const b of content) {
     if (!b) continue;
-    if (b.type === 'tool_result') return null;
     if (b.type === 'text' && typeof b.text === 'string') parts.push(b.text);
   }
   if (!parts.length) return null;
@@ -59,6 +60,7 @@ function processFile(file) {
   const S = {
     id: sessionId, source: SRC, project, cwd: null, start: 0, end: 0, activeMs: 0,
     prompts: 0, msgs: 0, tokens: 0, entry: null, text: '', textPrompts: 0, last: 0, days: new Set(),
+    signals: { mediaMcp: 0, socialMcp: 0, designFiles: 0, researchMcp: 0 },
   };
 
   const touch = (ts, kind) => {
@@ -110,7 +112,7 @@ function processFile(file) {
   A.sessions.push({
     source: SRC, project: projectName(S.cwd) || S.project, cwd: S.cwd, start: S.start, end: S.end,
     activeMin: Math.round(S.activeMs / 60000), prompts: S.prompts, msgs: S.msgs, tokens: S.tokens,
-    entry: S.entry || SRC, cat: categorize(S.text), weekday: sd.getDay(),
+    entry: S.entry || SRC, cat: categorize(S.text, S.signals), weekday: sd.getDay(),
   });
 }
 
@@ -120,9 +122,10 @@ function handleLine(line, S, isSub, touch) {
     if (!head.startsWith('user"') && !head.startsWith('assistant"')) return;
   }
   const s = line.toString('utf8');
-  if (s.includes('"tool_result"') && !s.includes('"type":"assistant"')) {
-    const i = s.lastIndexOf('"timestamp":"');
-    if (i !== -1) touch(Date.parse(s.slice(i + 13, i + 37)), null);
+  // Fast skip huge pure tool_result payloads (only when content array starts with tool_result and has no text blocks)
+  if (s.length > 8192 && s.includes('"type":"tool_result"') && !s.includes('"type":"text"') && !s.includes('"type":"assistant"')) {
+    const m = s.match(/"timestamp":"([^"]+)"/);
+    if (m) touch(Date.parse(m[1]), null);
     if (s.includes('[Request interrupted by user')) A.interrupts++;
     return;
   }
@@ -133,47 +136,71 @@ function handleLine(line, S, isSub, touch) {
   if (!ts) return;
   if (!S.cwd && o.cwd) S.cwd = o.cwd;
   if (!S.entry && o.entrypoint) S.entry = o.entrypoint;
-  if (!touch(ts, o.type === 'user' ? 'prompt' : 'msg')) return;
 
   const d = new Date(ts);
   const dk = dayKey(d);
   if (o.version && !isSub) A.versions[o.version] = 1;
 
   if (o.type === 'assistant') {
+    if (!touch(ts, 'msg')) return;
     const m = o.message || {};
     const model = m.model;
     if (!model || model === '<synthetic>') return;
     const id = m.id || o.uuid;
-    const first = !seenMsgIds.has(id);
+    const u = m.usage || {};
+    const prev = msgUsageById.get(id);
+    const first = !prev;
+    const curIn = u.input_tokens || 0;
+    const curOut = u.output_tokens || 0;
+    const curCR = u.cache_read_input_tokens || 0;
+    const curCW = u.cache_creation_input_tokens || 0;
+
     if (first) {
-      seenMsgIds.add(id);
-      const u = m.usage || {};
+      msgUsageById.set(id, { input: curIn, output: curOut, cr: curCR, cw: curCW });
       const mm = (A.models[model] ||= { msgs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
       mm.msgs++;
-      mm.input += u.input_tokens || 0;
-      mm.output += u.output_tokens || 0;
-      mm.cacheRead += u.cache_read_input_tokens || 0;
-      mm.cacheWrite += u.cache_creation_input_tokens || 0;
-      const tok = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-      S.tokens += tok;
-      day(dk).tokens += tok;
-      A.sources[SRC].tokens += tok;
+      mm.input += curIn; mm.output += curOut; mm.cacheRead += curCR; mm.cacheWrite += curCW;
+      const tok = curIn + curOut + curCR + curCW;
+      S.tokens += tok; day(dk).tokens += tok; A.sources[SRC].tokens += tok;
       A.webSearches += u.server_tool_use?.web_search_requests || 0;
       if (!isSub) { A.assistantTurns++; S.msgs++; day(dk).msgs++; A.sources[SRC].msgs++; }
+    } else {
+      // Streaming chunks of the same message share m.id: capture max delta so final output_tokens aren't lost
+      const dIn = Math.max(0, curIn - prev.input);
+      const dOut = Math.max(0, curOut - prev.output);
+      const dCR = Math.max(0, curCR - prev.cr);
+      const dCW = Math.max(0, curCW - prev.cw);
+      if (dIn || dOut || dCR || dCW) {
+        prev.input += dIn; prev.output += dOut; prev.cr += dCR; prev.cw += dCW;
+        const mm = (A.models[model] ||= { msgs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+        mm.input += dIn; mm.output += dOut; mm.cacheRead += dCR; mm.cacheWrite += dCW;
+        const tok = dIn + dOut + dCR + dCW;
+        S.tokens += tok; day(dk).tokens += tok; A.sources[SRC].tokens += tok;
+      }
     }
-    for (const b of Array.isArray(m.content) ? m.content : []) {
+
+    for (const [bIdx, b] of (Array.isArray(m.content) ? m.content : []).entries()) {
       if (b.type === 'text' && typeof b.text === 'string') {
-        if (!first && b.text.length < 5) continue;
+        const tk = `${id}:${bIdx}:${b.text.length}`;
+        if (seenTextBlocks.has(tk)) continue;
+        seenTextBlocks.add(tk);
         scoreReply(A, b.text);
       } else if (b.type === 'tool_use') {
+        if (b.id && seenToolIds.has(b.id)) continue;
+        if (b.id) seenToolIds.add(b.id);
         const name = b.name || 'unknown';
         const inp = b.input || {};
         if (name.startsWith('mcp__')) {
-          inc(A.mcp, name.split('__')[1] || 'mcp');
+          const server = name.split('__')[1] || 'mcp';
+          inc(A.mcp, server);
           inc(A.tools, 'MCP');
+          const dom = classifyMcpServer(server);
+          if (dom === 'media_design') S.signals.mediaMcp++;
+          else if (dom === 'content_social') S.signals.socialMcp++;
+          else if (dom === 'research') S.signals.researchMcp++;
         } else inc(A.tools, name);
         if (name === 'Skill' && inp.skill) inc(A.skills, String(inp.skill).replace(/^\//, ''));
-        if (name === 'Task' || name === 'Agent') { A.subagentsSpawned++; inc(A.agentTypes, inp.subagent_type || 'general-purpose'); }
+        if ((name === 'Task' || name === 'Agent') && !isSub) { A.subagentsSpawned++; inc(A.agentTypes, inp.subagent_type || 'general-purpose'); }
         if (name === 'WebFetch') A.webFetches++;
         if (name === 'WebSearch') A.webSearches++;
         if (name === 'TodoWrite') A.todoUpdates++;
@@ -184,8 +211,14 @@ function handleLine(line, S, isSub, touch) {
         const fp = inp.file_path || inp.notebook_path || inp.path;
         if (typeof fp === 'string' && /^(Edit|Write|MultiEdit|NotebookEdit|Read)$/.test(name)) {
           const lang = detectLangFromPath(fp);
-          if (lang) inc(A.langs, lang, name === 'Read' ? 1 : 3);
-          if (name !== 'Read' && fileSet.size < 200000) fileSet.add(fp);
+          if (lang) {
+            inc(A.langs, lang, name === 'Read' ? 1 : 3);
+            if (lang === 'CSS' || lang === 'SVG') S.signals.designFiles++;
+          }
+          if (name !== 'Read') {
+            if (isHarnessPath(fp)) A.harnessFileEdits++;
+            if (fileSet.size < 200000) fileSet.add(fp);
+          }
         }
         if (name === 'Write' && typeof inp.content === 'string') A.linesWritten += inp.content.split('\n').length;
         if (name === 'Edit' && typeof inp.new_string === 'string') A.linesWritten += inp.new_string.split('\n').length;
@@ -194,15 +227,18 @@ function handleLine(line, S, isSub, touch) {
     return;
   }
 
+  // user
   if (isSub || o.isMeta || o.isCompactSummary || o.isVisibleInTranscriptOnly) return;
   const text = humanText(o.message?.content);
-  if (text == null) return;
+  if (text == null) { touch(ts, null); return; }
   const t = text.trim();
   if (!t) return;
   if (t.startsWith('[Request interrupted by user')) { A.interrupts++; return; }
   if (t.startsWith('<local-command') || t.startsWith('Caveat:') || t.startsWith('<task-notification') ||
       t.startsWith('<bash-') || t.startsWith('<user-memory') || t.startsWith('This session is being continued') ||
       t.startsWith('[bb message from thread:')) return;
+
+  if (!touch(ts, 'prompt')) return;
 
   const pid = o.promptId || o.uuid;
   if (pid && seenPrompts.has(pid + ':' + t.length)) return;
@@ -213,7 +249,10 @@ function handleLine(line, S, isSub, touch) {
   if (cmd) {
     const name = cmd[1].startsWith('/') ? cmd[1] : '/' + cmd[1];
     A.slashPrompts++;
-    if (!BUILTIN_SLASH.has(name)) inc(A.slash, name.slice(1));
+    if (!BUILTIN_SLASH.has(name)) {
+      A.customSlashPrompts++;
+      inc(A.slash, name.slice(1));
+    }
     const args = t.match(/<command-args>([\s\S]*?)<\/command-args>/);
     prompt = args ? args[1].trim() : '';
     if (!prompt) prompt = name;
@@ -225,7 +264,11 @@ function handleLine(line, S, isSub, touch) {
   if (o.entrypoint) inc(A.entrypoints, o.entrypoint);
   const words = scorePrompt(A, prompt);
 
-  if (S.textPrompts < 3) { S.text += ' ' + prompt.slice(0, 1500); S.textPrompts++; }
+  // Sample across the whole session (first 3 prompts + every 8th prompt up to 10 samples)
+  if (S.textPrompts < 3 || (S.prompts % 8 === 0 && S.textPrompts < 10)) {
+    S.text += ' ' + prompt.slice(0, 1200);
+    S.textPrompts++;
+  }
   const snippet = prompt.replace(/\s+/g, ' ').slice(0, 160);
   if (!snippet.startsWith('/') && (!A.firstPrompt || ts < A.firstPrompt.ts)) A.firstPrompt = { ts, text: snippet, project: projectName(S.cwd), source: SRC };
   if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };

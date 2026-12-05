@@ -1,7 +1,7 @@
 // Shared helpers for AI Wrapped multi-source scanners.
 import path from 'node:path';
 
-export const GAP_CAP_MS = 10 * 60 * 1000; // idle gaps > 10m do not count as active time
+export const GAP_CAP_MS = 5 * 60 * 1000; // idle gaps > 5m do not count as active human time
 
 export const LANGS = {
   ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript',
@@ -15,37 +15,101 @@ export const LANGS = {
   svg: 'SVG', tf: 'Terraform', prisma: 'Prisma', graphql: 'GraphQL', gql: 'GraphQL',
 };
 
-// Bilingual (EN + RU) use-case genres scored from first prompts of each session.
-export const CATEGORIES = [
-  ['building', 'Сборка продуктов', 'Building apps & sites',
-    /(build|app|website|site|landing|component|frontend|react|next\.?js|ui|feature|implement|dashboard|prototype|mvp|собери|сделай|создай|сайт|лендинг|приложени|интерфейс|фич|кнопк|экран|страниц|компонент|виджет)/gi],
-  ['bugs', 'Фикс багов', 'Fixing bugs',
-    /(bug|bugs|error|errors|fix|broken|crash|failing|doesn'?t work|not working|issue|traceback|exception|debug|баг|ошибк|сломал|почин|не работает|падает|упал|фикс|исправ|краш|проблем)/gi],
-  ['agents', 'Агенты и автоматизация', 'Automation & agents',
-    /(automate|automation|workflow|agent|agents|cron|schedule|webhook|mcp|pipeline|bot|scrape|skill|скил|скилл|агент|автоматизац|бот|пайплайн|воркфлоу|крон|триггер|конвейер|парсер)/gi],
-  ['content', 'Контент и тексты', 'Writing & content',
-    /(write|rewrite|script|post|email|copy|blog|article|caption|newsletter|youtube|reel|shorts|thread|hook|сценари|ролик|рилс|пост|текст|стать|рассылк|письм|канал|описани|заголов|хук|обложк|монтаж)/gi],
-  ['data', 'Аналитика и данные', 'Data & analysis',
-    /(data|analy[sz]e|analysis|csv|spreadsheet|excel|chart|report|metrics|sql|database|numbers|stats|forecast|воронк|аналитик|метрик|цифр|отч[её]т|таблиц|выгрузк|баз[аеу]|статистик|конверс|посчитай)/gi],
-  ['research', 'Ресёрч и стратегия', 'Research & strategy',
-    /(research|explain|compare|summari[sz]e|strategy|plan|competitor|ресёрч|исследован|разбор|разбери|стратег|план|сравни|изучи|подумаем|гипотез|конкурент|звонок|созвон|стенограмм)/gi],
-  ['design', 'Дизайн и медиа', 'Design & media',
-    /(design|logo|thumbnail|image|video|animation|color|font|style|brand|figma|render|photo|music|дизайн|редизайн|обложк|картинк|видео|анимац|шрифт|цвет|стиль|бренд|рендер|фото|звук|музык)/gi],
-  ['devops', 'Деплой и инфра', 'DevOps & setup',
-    /(deploy|install|setup|config|server|docker|git|github|vercel|env|ssh|vps|domain|dns|ci|деплой|выкат|сервер|докер|гит|коммит|ветк|мерж|настрой|установ|прод|пуш|pr\b)/gi],
-  ['refactor', 'Рефакторинг', 'Refactoring & cleanup',
-    /(refactor|clean ?up|organi[sz]e|rename|simplify|restructure|migrate|рефактор|почист|удали|упрост|переимен|перенес|миграц|структур)/gi],
-  ['review', 'Тесты и ревью', 'Testing & review',
-    /(test|tests|testing|review|audit|verify|check|qa|lint|тест|ревью|проверь|аудит|валидац|проверк)/gi],
+// Semantic classification of MCP servers so creative/media/browser/ops MCPs
+// do NOT falsely inflate "toolsmith / harness engineer".
+const MCP_DOMAINS = [
+  ['media_design', /(higgsfield|kling|runway|luma|midjourney|flux|ideogram|recraft|elevenlabs|suno|udio|ffmpeg|remotion|blender|figma|canva|stitch|nano[-_]?banana|imagen|veo|sora|heygen|descript|capcut|whisper|video|image|audio|photo|media|design)/i],
+  ['browser', /(browser|yab[-_]?browser|playwright|puppeteer|selenium|chrome|devtools|cdp|firecrawl|browserbase|stagehand)/i],
+  ['content_social', /(viralmaxing|youtube|instagram|tiktok|threads|twitter|linkedin|scrapecreators|apify|meta[-_]?ads|webflow|framer|substack|wordpress|social)/i],
+  ['comms_ops', /(telegram|slack|discord|whatsapp|gmail|mail|calendar|gog|linear|jira|asana|notion|obsidian|airtable|crm|hubspot|amocrm|prior|sheets)/i],
+  ['research', /(perplexity|tavily|exa|brave|context7|qmd|diary|wiki|arxiv|scholar|rag|search)/i],
+  ['dev_infra', /(supabase|postgres|mysql|sqlite|redis|github|gitlab|vercel|netlify|cloudflare|aws|docker|k8s|terraform|sentry|xcode|posthog|stripe)/i],
 ];
 
-export function categorize(text) {
-  if (!text) return 'other';
+export function classifyMcpServer(serverName) {
+  if (!serverName) return 'other';
+  for (const [domain, re] of MCP_DOMAINS) {
+    if (re.test(serverName)) return domain;
+  }
+  return 'other';
+}
+
+export function isHarnessPath(fp) {
+  if (!fp || typeof fp !== 'string') return false;
+  return /(?:^|[\\/])(?:\.claude|\.codex|\.agents|\.cursor|skills|hooks)(?:[\\/]|$)|(?:^|[\\/])(?:SKILL|AGENTS|CLAUDE)\.md$|mcp\.json$/i.test(fp);
+}
+
+// Bilingual (EN + RU) use-case genres with strict word boundaries to prevent
+// substring false positives (e.g. работа->бот, продукт->прод, контекст->текст, build->ui).
+export const CATEGORIES = [
+  ['design', 'Дизайн и медиа', 'Design & media', [
+    /\b(design|redesign|logo|thumbnail|image|images|video|animation|animate|color|palette|font|typography|brand|branding|figma|canva|higgsfield|remotion|render|editing|photo|music|audio|subtitle|subtitles|voiceover|carousel|mockup|wireframe|shader|layout|reel|reels|shorts)\b/i,
+    /(?<![а-яё])(дизайн[а-яё]*|редизайн[а-яё]*|обложк[а-яё]*|картинк[а-яё]*|изображен[а-яё]*|видео[а-яё]*|ролик[а-яё]*|рилс[а-яё]*|шортс[а-яё]*|сторис|карусел[а-яё]*|монтаж[а-яё]*|анимац[а-яё]*|шрифт[а-яё]*|цвет[а-яё]*|палитр[а-яё]*|стил[ьяею][а-яё]*|бренд[а-яё]*|рендер[а-яё]*|фото[а-яё]*|звук[а-яё]*|музык[а-яё]*|озвучк[а-яё]*|субтитр[а-яё]*|макет[а-яё]*|типографик[а-яё]*|презентац[а-яё]*|визуал[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['content', 'Контент и тексты', 'Writing & content', [
+    /\b(write|writing|rewrite|script|linkedin|email|newsletter|blog|article|caption|outline|tweet|thread|storytelling|proposal|copywriting)\b/i,
+    /(?<![а-яё])(сценари[а-яё]*|пост(?:а|у|ом|е|ы|ов|ах)?|текст(?:а|у|ом|е|ы|ов)?|стать[а-яё]*|рассылк[а-яё]*|письм[а-яё]*|описани[а-яё]*|заголов[а-яё]*|хук(?:и|ов|а)?|копирайт[а-яё]*|редактур[а-яё]*|перепиши|напиши)(?![а-яё])/i,
+  ]],
+  ['building', 'Сборка продуктов', 'Building apps & sites', [
+    /\b(build|website|landing|component|frontend|front-end|backend|react|next\.?js|nuxt|vue|svelte|feature|implement|dashboard|prototype|mvp|extension|widget|endpoint|api)\b/i,
+    /\b(app|ui|site)\b/i,
+    /(?<![а-яё])(собери|сайт[а-яё]*|лендинг[а-яё]*|приложени[а-яё]*|интерфейс[а-яё]*|фич[а-яё]*|кнопк[а-яё]*|экран[а-яё]*|страниц[а-яё]*|компонент[а-яё]*|виджет[а-яё]*|вёрстк[а-яё]*|верстк[а-яё]*|бэкенд[а-яё]*|фронтенд[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['bugs', 'Фикс багов', 'Fixing bugs', [
+    /\b(bug|bugs|error|errors|fix|fixing|broken|crash|crashing|failing|fails|doesn'?t work|not working|traceback|exception|stack trace|debug|hotfix)\b/i,
+    /(?<![а-яё])(баг[а-яё]*|ошибк[а-яё]*|сломал[а-яё]*|почин[а-яё]*|не работает|падает|упал[а-яё]*|фикс[а-яё]*|исправ[а-яё]*|краш[а-яё]*|дебаг[а-яё]*|отлад[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['agents', 'Агенты и автоматизация', 'Automation & agents', [
+    /\b(automate|automation|workflow|n8n|zapier|agent|agents|subagent|cron|schedule|webhook|integration|mcp|pipeline|bot|scrape|scraper|skill|harness)\b/i,
+    /(?<![а-яё])(скилл?[а-яё]*|агент[а-яё]*|субагент[а-яё]*|автоматизац[а-яё]*|бот(?:а|у|ом|е|ы|ов)?|пайплайн[а-яё]*|воркфлоу|крон[а-яё]*|триггер[а-яё]*|конвейер[а-яё]*|парсер[а-яё]*|харнес[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['data', 'Аналитика и данные', 'Data & analysis', [
+    /\b(data|analy[sz]e|analysis|csv|spreadsheet|excel|chart|report|metrics|sql|database|postgres|stats|forecast|cohort|funnel|conversion)\b/i,
+    /(?<![а-яё])(воронк[а-яё]*|аналитик[а-яё]*|метрик[а-яё]*|цифр[а-яё]*|отч[её]т[а-яё]*|таблиц[а-яё]*|выгрузк[а-яё]*|баз[аеуы]|статистик[а-яё]*|конверс[а-яё]*|посчитай[а-яё]*|график[а-яё]*|дашборд[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['research', 'Ресёрч и стратегия', 'Research & strategy', [
+    /\b(research|explain|compare|summari[sz]e|strategy|competitor|audit|interview|transcript|understand|investigate)\b/i,
+    /(?<![а-яё])(ресёрч[а-яё]*|исследован[а-яё]*|разбор[а-яё]*|разбери|стратег[а-яё]*|сравни[а-яё]*|изучи[а-яё]*|подумаем|гипотез[а-яё]*|конкурент[а-яё]*|звонок|созвон[а-яё]*|стенограмм[а-яё]*|объясни)(?![а-яё])/i,
+  ]],
+  ['devops', 'Деплой и инфра', 'DevOps & setup', [
+    /\b(deploy|deployment|install|setup|config|configure|server|docker|git|github|vercel|netlify|env|ssh|vps|aws|domain|dns|ci|cd|nginx|caddy)\b/i,
+    /(?<![а-яё])(депло[а-яё]*|выкат[а-яё]*|сервер[а-яё]*|докер[а-яё]*|гит[а-яё]*|коммит[а-яё]*|ветк[а-яё]*|мерж[а-яё]*|настрой[а-яё]*|установ[а-яё]*|прод(?:е|а|у)?|пуш[а-яё]*|репозитор[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['refactor', 'Рефакторинг', 'Refactoring & cleanup', [
+    /\b(refactor|clean ?up|organi[sz]e|rename|simplify|restructure|migrate|migration|tidy)\b/i,
+    /(?<![а-яё])(рефактор[а-яё]*|почист[а-яё]*|упрост[а-яё]*|переимен[а-яё]*|перенес[а-яё]*|миграц[а-яё]*|структур[а-яё]*)(?![а-яё])/i,
+  ]],
+  ['review', 'Тесты и ревью', 'Testing & review', [
+    /\b(test|tests|testing|review|verify|qa|lint|coverage|pytest|vitest|jest)\b/i,
+    /(?<![а-яё])(тест(?:ы|ов|а|ам|ах|ир[а-яё]*)?|ревью|проверь|валидац[а-яё]*|проверк[а-яё]*)(?![а-яё])/i,
+  ]],
+];
+
+export function categorize(text, signals = null) {
+  const scores = {};
+  if (text) {
+    for (const [key, , , regexes] of CATEGORIES) {
+      const matched = new Set();
+      for (const re of regexes) {
+        const g = new RegExp(re.source, 'gi');
+        let m;
+        while ((m = g.exec(text)) !== null) {
+          matched.add(m[0].toLowerCase().slice(0, 6));
+          if (matched.size >= 12) break;
+        }
+      }
+      if (matched.size) scores[key] = matched.size;
+    }
+  }
+  if (signals) {
+    if (signals.mediaMcp) scores.design = (scores.design || 0) + Math.min(4, signals.mediaMcp);
+    if (signals.socialMcp) scores.content = (scores.content || 0) + Math.min(3, signals.socialMcp);
+    if (signals.designFiles) scores.design = (scores.design || 0) + Math.min(2, signals.designFiles);
+    if (signals.researchMcp) scores.research = (scores.research || 0) + Math.min(2, signals.researchMcp);
+  }
   let bestKey = 'other', best = 0;
-  for (const [key, , , re] of CATEGORIES) {
-    re.lastIndex = 0;
-    const m = text.match(re);
-    if (m && m.length > best) { best = m.length; bestKey = key; }
+  for (const [key, val] of Object.entries(scores)) {
+    if (val > best) { best = val; bestKey = key; }
   }
   return bestKey;
 }
@@ -73,18 +137,19 @@ export function wordCount(s) {
 
 export function projectName(cwd) {
   if (!cwd) return null;
-  // Strip Claude worktrees and BB worktrees to credit the underlying repo
   let root = cwd.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0];
   const bbWt = root.match(/[\\/]worktrees[\\/][^\\/]+[\\/]([^\\/]+)/);
   if (bbWt) return bbWt[1];
-  const base = path.basename(root).replace(/[-_][0-9a-f]{6,}$/i, '');
+  const parts = root.replace(/[\\/]+$/, '').split(/[\\/]/);
+  const base = (parts[parts.length - 1] || '').replace(/[-_][0-9a-f]{6,}$/i, '');
   if (!base || base === '/' || base === '~') return null;
   return base;
 }
 
 export function detectLangFromPath(fp) {
   if (!fp || typeof fp !== 'string') return null;
-  const base = path.basename(fp).toLowerCase();
+  const parts = fp.split(/[\\/]/);
+  const base = (parts[parts.length - 1] || '').toLowerCase();
   const ext = base === 'dockerfile' ? 'dockerfile' : base.includes('.') ? base.split('.').pop() : '';
   return LANGS[ext] || null;
 }
@@ -92,13 +157,13 @@ export function detectLangFromPath(fp) {
 export function newAgg() {
   return {
     files: 0, bytes: 0, subagentFiles: 0,
-    sources: {},              // sourceId -> { sessions, prompts, msgs, tokens, minutes, usd }
-    models: {},               // model -> { msgs, input, output, cacheRead, cacheWrite, source }
-    tools: {}, skills: {}, slash: {}, mcp: {}, agentTypes: {}, langs: {},
+    sources: {},
+    models: {},
+    tools: {}, skills: {}, slash: {}, mcp: {}, mcpDomains: {}, agentTypes: {}, langs: {},
     hours: new Array(24).fill(0), weekdays: new Array(7).fill(0),
-    days: {},                 // YYYY-MM-DD -> { prompts, msgs, minutes, tokens, sessions, bySource: {} }
+    days: {},
     sessions: [],
-    prompts: 0, promptWords: 0, slashPrompts: 0,
+    prompts: 0, promptWords: 0, slashPrompts: 0, customSlashPrompts: 0, harnessFileEdits: 0,
     please: 0, thanks: 0, sorry: 0, swears: 0, pushback: 0, allCaps: 0, questions: 0, wow: 0,
     interrupts: 0, absolutelyRight: 0, greatQuestion: 0, aiWords: 0, assistantTurns: 0,
     gitCommits: 0, gitPushes: 0, webSearches: 0, webFetches: 0, subagentsSpawned: 0, todoUpdates: 0,
@@ -130,15 +195,17 @@ export function scoreReply(A, text) {
   if (/great question|отличный вопрос|хороший вопрос/i.test(text)) A.greatQuestion++;
 }
 
-// Normalize model IDs across Anthropic, OpenAI/Codex, Google/Gemini, Cursor
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function prettyModel(id) {
   if (!id || id === '<synthetic>' || id === 'unknown') return { family: 'other', vendor: 'Other', ver: 0, name: 'Unknown' };
-  const raw = String(id).trim();
+  // Strip Bedrock/Vertex/OpenRouter provider prefixes and date/variant suffixes
+  const raw = String(id).trim()
+    .replace(/^(?:us\.|eu\.|global\.)?(?:anthropic|openai|google|vertex_ai|bedrock)[/.:]/i, '')
+    .replace(/@\d{6,8}$/, '')
+    .replace(/:thinking$/i, '');
   const low = raw.toLowerCase();
 
-  // Claude models
   if (low.includes('claude') || /^(opus|sonnet|haiku|fable|mythos)/.test(low)) {
     const s = low.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*\]$/, '');
     let m = s.match(/^(opus|sonnet|haiku|fable|mythos)-(\d+)(?:[.-](\d{1,2}))?(?:-|$)/);
@@ -148,7 +215,6 @@ export function prettyModel(id) {
     return { family: 'claude', vendor: 'Anthropic', ver: 4, name: raw };
   }
 
-  // OpenAI / Codex models
   if (low.startsWith('gpt-') || low.startsWith('o1') || low.startsWith('o3') || low.startsWith('o4') || low.includes('codex')) {
     if (low.includes('codex-auto') || low.includes('codex-mini')) return { family: 'codex', vendor: 'OpenAI', ver: 5, name: 'Codex Mini' };
     let m = low.match(/^gpt-(\d+(?:\.\d+)?)(?:-([a-z0-9-]+))?/);
@@ -164,7 +230,6 @@ export function prettyModel(id) {
     return { family: 'codex', vendor: 'OpenAI', ver: 5, name: raw };
   }
 
-  // Gemini / Antigravity models
   if (low.includes('gemini')) {
     let m = low.match(/gemini-(\d+(?:\.\d+)?)-([a-z]+)/);
     if (m) return { family: 'gemini', vendor: 'Google', ver: Number(m[1]), name: `Gemini ${m[1]} ${cap(m[2])}` };
@@ -174,7 +239,6 @@ export function prettyModel(id) {
   return { family: 'other', vendor: 'Other', ver: 0, name: raw };
 }
 
-// USD per 1M tokens: [input, output, cacheRead]
 export function modelPrice(pm) {
   const { family, ver, name } = pm;
   const low = name.toLowerCase();
@@ -182,7 +246,7 @@ export function modelPrice(pm) {
     case 'fable': case 'mythos': return ver >= 5.2 ? [8, 40, 0.2] : [10, 50, 0.25];
     case 'opus': return ver >= 5.5 ? [4, 20, 0.2] : ver >= 4.5 ? [5, 25, 0.5] : [15, 75, 1.5];
     case 'sonnet': return ver >= 5 ? [2, 10, 0.2] : [3, 15, 0.3];
-    case 'haiku': return ver >= 5.5 ? [0.1, 0.5, 0.01] : [0.8, 4, 0.08];
+    case 'haiku': return ver >= 5.5 ? [0.1, 0.5, 0.01] : ver >= 4.5 ? [1, 5, 0.1] : [0.8, 4, 0.08];
     case 'gpt':
       if (low.includes('mini') || low.includes('nano')) return [0.25, 2.0, 0.025];
       if (low.includes('codex')) return [1.5, 12.0, 0.15];

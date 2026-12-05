@@ -52,14 +52,17 @@ export async function scanCodex({ year, codexDir, log }) {
 
   const t0 = Date.now();
   const parts = await Promise.all(buckets.filter(b => b.files.length).map(b => new Promise((resolve, reject) => {
+    let settled = false;
     const w = new Worker(path.join(HERE, 'codex-worker.mjs'), { workerData: { files: b.files, year } });
     w.on('message', m => {
       if (m.done) {
+        settled = true;
         for (let i = 0; i < wall.length; i++) wall[i] |= m.minuteMap[i];
         resolve(m.done);
       }
     });
-    w.on('error', reject);
+    w.on('error', err => { if (!settled) { settled = true; reject(err); } });
+    w.on('exit', code => { if (!settled) { settled = true; reject(new Error(`codex-worker exited with code ${code}`)); } });
   })));
 
   const A = parts.reduce(mergeAgg, newAgg());

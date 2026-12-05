@@ -2,7 +2,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GAP_CAP_MS, categorize, dayKey, inc, newAgg, scorePrompt, scoreReply, projectName, detectLangFromPath } from '../common.mjs';
+import { GAP_CAP_MS, categorize, classifyMcpServer, dayKey, inc, newAgg, scorePrompt, scoreReply, projectName, detectLangFromPath, isHarnessPath } from '../common.mjs';
 
 const { files, year } = workerData;
 const SRC = 'codex';
@@ -31,6 +31,24 @@ function normalizeCodexTool(name) {
   return name;
 }
 
+function recordUserPrompt(S, ts, t, touch) {
+  if (!t || t.startsWith('<') || t.startsWith('# AGENTS.md') || t.startsWith('[bb message from thread:')) return;
+  if (!touch(ts, 'prompt')) return;
+  const d = new Date(ts);
+  const dk = dayKey(d);
+  A.prompts++; S.prompts++; day(dk).prompts++; A.sources[SRC].prompts++;
+  A.hours[d.getHours()]++;
+  A.weekdays[d.getDay()]++;
+  const words = scorePrompt(A, t);
+  if (S.textPrompts < 3 || (S.prompts % 8 === 0 && S.textPrompts < 10)) {
+    S.text += ' ' + t.slice(0, 1200);
+    S.textPrompts++;
+  }
+  const snippet = t.replace(/\s+/g, ' ').slice(0, 160);
+  if (!snippet.startsWith('/') && (!A.firstPrompt || ts < A.firstPrompt.ts)) A.firstPrompt = { ts, text: snippet, project: projectName(S.cwd), source: SRC };
+  if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };
+}
+
 function processFile(file) {
   let stat;
   try { stat = fs.statSync(file); } catch { return; }
@@ -42,7 +60,9 @@ function processFile(file) {
     text: '', textPrompts: 0, last: 0, days: new Set(),
     prevTok: { input: 0, cached: 0, output: 0 },
     hasEventUserMsgs: false,
+    fallbackUserMsgs: [],
     seenAssistantIds: new Set(),
+    signals: { mediaMcp: 0, socialMcp: 0, designFiles: 0, researchMcp: 0 },
   };
 
   const touch = (ts, kind) => {
@@ -85,6 +105,11 @@ function processFile(file) {
     if (carry && carry.length) handleLine(carry, S, touch);
   } finally { fs.closeSync(fd); }
 
+  // Apply response_item user messages only when no event_msg/user_message existed in this file
+  if (!S.hasEventUserMsgs && S.fallbackUserMsgs.length) {
+    for (const { ts, text } of S.fallbackUserMsgs) recordUserPrompt(S, ts, text, touch);
+  }
+
   if (!S.start) return;
   const sd = new Date(S.start);
   for (const k of S.days) day(k).sessions++;
@@ -92,15 +117,19 @@ function processFile(file) {
   A.sessions.push({
     source: SRC, project: projectName(S.cwd) || S.project, cwd: S.cwd, start: S.start, end: S.end,
     activeMin: Math.round(S.activeMs / 60000), prompts: S.prompts, msgs: S.msgs, tokens: S.tokens,
-    entry: SRC, cat: categorize(S.text), weekday: sd.getDay(),
+    entry: SRC, cat: categorize(S.text, S.signals), weekday: sd.getDay(),
   });
 }
 
 function handleLine(line, S, touch) {
-  // Fast skip huge function_call_output / reasoning encrypted blobs
-  const head = line.subarray(0, 140).toString('latin1');
-  if (head.includes('"function_call_output"') || head.includes('"custom_tool_call_output"') || head.includes('"reasoning"')) {
-    return;
+  // Fast skip huge encrypted reasoning or tool outputs only when payload.type matches strictly
+  if (line.length > 4096) {
+    const head = line.subarray(0, 200).toString('latin1');
+    if (head.includes('"payload":{"type":"function_call_output"') ||
+        head.includes('"payload":{"type":"custom_tool_call_output"') ||
+        head.includes('"payload":{"type":"reasoning"')) {
+      return;
+    }
   }
 
   let o;
@@ -125,22 +154,24 @@ function handleLine(line, S, touch) {
 
   if (!ts) return;
 
-  // Token usage (cumulative per session -> compute positive delta)
+  // Token usage: handle cumulative total_token_usage with compaction reset support
   if (o.type === 'event_msg' && p.type === 'token_count' && p.info?.total_token_usage) {
     if (!touch(ts, null)) return;
     const u = p.info.total_token_usage;
     const curIn = u.input_tokens || 0;
     const curCached = u.cached_input_tokens || 0;
     const curOut = u.output_tokens || 0;
-    const dIn = Math.max(0, curIn - S.prevTok.input);
-    const dCached = Math.max(0, curCached - S.prevTok.cached);
-    const dOut = Math.max(0, curOut - S.prevTok.output);
-    S.prevTok.input = Math.max(S.prevTok.input, curIn);
-    S.prevTok.cached = Math.max(S.prevTok.cached, curCached);
-    S.prevTok.output = Math.max(S.prevTok.output, curOut);
+    // Detect counter reset after compaction
+    const reset = curIn < S.prevTok.input && curOut < S.prevTok.output;
+    const dIn = reset ? curIn : Math.max(0, curIn - S.prevTok.input);
+    const dCached = reset ? curCached : Math.max(0, curCached - S.prevTok.cached);
+    const dOut = reset ? curOut : Math.max(0, curOut - S.prevTok.output);
+    S.prevTok.input = curIn;
+    S.prevTok.cached = curCached;
+    S.prevTok.output = curOut;
 
     const nonCachedIn = Math.max(0, dIn - dCached);
-    const tok = dIn + dOut;
+    const tok = nonCachedIn + dCached + dOut;
     if (tok > 0) {
       const model = S.model || 'gpt-5-codex';
       const mm = (A.models[model] ||= { msgs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
@@ -155,22 +186,23 @@ function handleLine(line, S, touch) {
     return;
   }
 
-  // Human prompt
+  // Primary human prompt
   if (o.type === 'event_msg' && p.type === 'user_message' && typeof p.message === 'string') {
-    const t = p.message.trim();
-    if (!t || t.startsWith('<') || t.startsWith('[bb message from thread:')) return;
-    if (!touch(ts, 'prompt')) return;
     S.hasEventUserMsgs = true;
-    const d = new Date(ts);
-    const dk = dayKey(d);
-    A.prompts++; S.prompts++; day(dk).prompts++; A.sources[SRC].prompts++;
-    A.hours[d.getHours()]++;
-    A.weekdays[d.getDay()]++;
-    const words = scorePrompt(A, t);
-    if (S.textPrompts < 3) { S.text += ' ' + t.slice(0, 1500); S.textPrompts++; }
-    const snippet = t.replace(/\s+/g, ' ').slice(0, 160);
-    if (!A.firstPrompt || ts < A.firstPrompt.ts) A.firstPrompt = { ts, text: snippet, project: projectName(S.cwd), source: SRC };
-    if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };
+    recordUserPrompt(S, ts, p.message.trim(), touch);
+    return;
+  }
+
+  // Fallback human prompt for headless / older Codex logs without event_msg/user_message
+  if (o.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+    const parts = [];
+    for (const c of Array.isArray(p.content) ? p.content : []) {
+      if (typeof c?.text === 'string') parts.push(c.text);
+    }
+    const t = parts.join('\n').trim();
+    if (t && !t.startsWith('<') && !t.startsWith('# AGENTS.md') && !t.startsWith('You are ')) {
+      S.fallbackUserMsgs.push({ ts, text: t });
+    }
     return;
   }
 
@@ -196,21 +228,33 @@ function handleLine(line, S, touch) {
     if (!touch(ts, null)) return;
     const rawName = p.name || 'unknown';
     const norm = normalizeCodexTool(rawName);
-    if (rawName.startsWith('mcp__')) inc(A.mcp, rawName.split('__')[1] || 'mcp');
+    if (rawName.startsWith('mcp__')) {
+      const server = rawName.split('__')[1] || 'mcp';
+      inc(A.mcp, server);
+      const dom = classifyMcpServer(server);
+      if (dom === 'media_design') S.signals.mediaMcp++;
+      else if (dom === 'content_social') S.signals.socialMcp++;
+      else if (dom === 'research') S.signals.researchMcp++;
+    }
     inc(A.tools, norm);
     if (norm === 'Agent') A.subagentsSpawned++;
     if (norm === 'Bash' && typeof p.arguments === 'string') {
       if (/\bgit\b[^\n]*\bcommit\b/.test(p.arguments)) A.gitCommits++;
       if (/\bgit\b[^\n]*\bpush\b/.test(p.arguments)) A.gitPushes++;
     }
-    if (rawName === 'apply_patch' && typeof p.input === 'string') {
-      const added = p.input.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
+    const patchBody = typeof p.input === 'string' ? p.input : (rawName === 'apply_patch' && typeof p.arguments === 'string' ? p.arguments : null);
+    if (rawName === 'apply_patch' && patchBody) {
+      const added = patchBody.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
       A.linesWritten += added;
-      const m = p.input.match(/\*\*\* (?:Update|Add) File:\s*(.+)/);
-      if (m) {
-        const lang = detectLangFromPath(m[1].trim());
-        if (lang) inc(A.langs, lang, 3);
-        if (fileSet.size < 200000) fileSet.add(m[1].trim());
+      for (const m of patchBody.matchAll(/\*\*\* (?:Update|Add) File:\s*(.+)/g)) {
+        const fp = m[1].trim();
+        const lang = detectLangFromPath(fp);
+        if (lang) {
+          inc(A.langs, lang, 3);
+          if (lang === 'CSS' || lang === 'SVG') S.signals.designFiles++;
+        }
+        if (isHarnessPath(fp)) A.harnessFileEdits++;
+        if (fileSet.size < 200000) fileSet.add(fp);
       }
     }
     return;

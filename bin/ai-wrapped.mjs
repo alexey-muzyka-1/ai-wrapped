@@ -49,11 +49,19 @@ Options:
 }
 
 const arg = (name, def) => {
+  const pref = '--' + name + '=';
+  const eq = argv.find(a => a.startsWith(pref));
+  if (eq) return eq.slice(pref.length);
   const i = argv.indexOf('--' + name);
   return i === -1 ? def : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true);
 };
 
-const YEAR = Number(arg('year', new Date().getFullYear()));
+const rawYear = arg('year', new Date().getFullYear());
+const YEAR = Number(rawYear);
+if (!Number.isInteger(YEAR) || YEAR < 1970 || YEAR > 2100) {
+  process.stderr.write(`Invalid --year value: ${rawYear}\n`);
+  process.exit(2);
+}
 const LANG = String(arg('lang', 'ru')).toLowerCase() === 'en' ? 'en' : 'ru';
 const OPEN = !argv.includes('--no-open');
 const CHATGPT = (v => (v && v !== true ? String(v) : null))(arg('chatgpt', null));
@@ -118,7 +126,8 @@ const jsonPath = path.join(OUT_DIR, `ai-wrapped-${YEAR}.json`);
 fs.writeFileSync(jsonPath, JSON.stringify(data, null, 2));
 
 const tpl = fs.readFileSync(path.join(ROOT, 'assets', 'template.html'), 'utf8');
-const html = tpl.replace('/*__WRAPPED_DATA__*/null', JSON.stringify(data).replace(/</g, '\\u003c'));
+// Function replacer prevents $-pattern injection ($&, $$, $`, $') from user prompts/project names
+const html = tpl.replace('/*__WRAPPED_DATA__*/null', () => JSON.stringify(data).replace(/</g, '\\u003c'));
 const htmlPath = path.join(OUT_DIR, `ai-wrapped-${YEAR}.html`);
 fs.writeFileSync(htmlPath, html);
 

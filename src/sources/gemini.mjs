@@ -2,17 +2,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GAP_CAP_MS, categorize, dayKey, inc, newAgg, scorePrompt, scoreReply, detectLangFromPath } from '../common.mjs';
+import { GAP_CAP_MS, categorize, classifyMcpServer, dayKey, inc, newAgg, scorePrompt, scoreReply, detectLangFromPath, isHarnessPath } from '../common.mjs';
 
 const SRC = 'gemini';
 
 function extractUserRequest(content) {
   if (!content || typeof content !== 'string') return '';
   let s = content;
-  // Strip <system_instructions>...</system_instructions> and <ADDITIONAL_METADATA>...</ADDITIONAL_METADATA>
   s = s.replace(/<system_instructions>[\s\S]*?<\/system_instructions>/gi, '');
   s = s.replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, '');
   s = s.replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, '');
+  s = s.replace(/<SYSTEM_MESSAGE>[\s\S]*?<\/SYSTEM_MESSAGE>/gi, '');
   const m = s.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
   if (m) s = m[1];
   return s.trim();
@@ -71,6 +71,7 @@ export async function scanGemini({ year, geminiDir, log }) {
     const S = {
       id: f.id, source: SRC, project: 'antigravity', cwd: null, start: 0, end: 0, activeMs: 0,
       prompts: 0, msgs: 0, tokens: 0, text: '', textPrompts: 0, last: 0, days: new Set(),
+      signals: { mediaMcp: 0, socialMcp: 0, designFiles: 0, researchMcp: 0 },
     };
     const touch = (ts, kind) => {
       if (!ts) return false;
@@ -109,9 +110,12 @@ export async function scanGemini({ year, geminiDir, log }) {
         A.hours[d.getHours()]++;
         A.weekdays[d.getDay()]++;
         const words = scorePrompt(A, prompt);
-        if (S.textPrompts < 3) { S.text += ' ' + prompt.slice(0, 1500); S.textPrompts++; }
+        if (S.textPrompts < 3 || (S.prompts % 8 === 0 && S.textPrompts < 10)) {
+          S.text += ' ' + prompt.slice(0, 1200);
+          S.textPrompts++;
+        }
         const snippet = prompt.replace(/\s+/g, ' ').slice(0, 160);
-        if (!A.firstPrompt || ts < A.firstPrompt.ts) A.firstPrompt = { ts, text: snippet, project: S.project, source: SRC };
+        if (!snippet.startsWith('/') && (!A.firstPrompt || ts < A.firstPrompt.ts)) A.firstPrompt = { ts, text: snippet, project: S.project, source: SRC };
         if (!A.longestPrompt || words > A.longestPrompt.words) A.longestPrompt = { ts, words };
       } else if (o.source === 'MODEL' && o.type === 'PLANNER_RESPONSE') {
         if (!touch(ts, 'msg')) continue;
@@ -122,21 +126,32 @@ export async function scanGemini({ year, geminiDir, log }) {
         const inTok = o.input_tokens || 0;
         const crTok = o.cache_read_tokens || 0;
         const outTok = o.output_tokens || 0;
-        mm.input += Math.max(0, inTok - crTok);
+        const nonCachedIn = Math.max(0, inTok - crTok);
+        mm.input += nonCachedIn;
         mm.cacheRead += crTok;
         mm.output += outTok;
-        const tok = inTok + outTok;
+        const tok = nonCachedIn + crTok + outTok;
         S.tokens += tok;
         day(dk).tokens += tok;
         A.sources[SRC].tokens += tok;
         A.assistantTurns++; S.msgs++; day(dk).msgs++; A.sources[SRC].msgs++;
         if (typeof o.content === 'string') scoreReply(A, o.content);
         for (const tc of Array.isArray(o.tool_calls) ? o.tool_calls : []) {
-          const norm = normalizeGeminiTool(tc.name);
+          const rawTool = tc.name || '';
+          const norm = normalizeGeminiTool(rawTool);
+          const args = tc.args || {};
+          if (norm === 'MCP') {
+            const rawSrv = args.ServerName || (rawTool.startsWith('mcp_') ? rawTool.slice(4).split('_')[0] : 'mcp');
+            const server = String(rawSrv).replace(/^"+|"+$/g, '').trim() || 'mcp';
+            inc(A.mcp, server);
+            const dom = classifyMcpServer(server);
+            if (dom === 'media_design') S.signals.mediaMcp++;
+            else if (dom === 'content_social') S.signals.socialMcp++;
+            else if (dom === 'research') S.signals.researchMcp++;
+          }
           inc(A.tools, norm);
           if (norm === 'Agent') A.subagentsSpawned++;
           if (norm === 'WebSearch') A.webSearches++;
-          const args = tc.args || {};
           if (norm === 'Bash' && typeof args.CommandLine === 'string') {
             if (/\bgit\b[^\n]*\bcommit\b/.test(args.CommandLine)) A.gitCommits++;
             if (/\bgit\b[^\n]*\bpush\b/.test(args.CommandLine)) A.gitPushes++;
@@ -144,10 +159,17 @@ export async function scanGemini({ year, geminiDir, log }) {
           const fp = args.Path || args.TargetFile;
           if (typeof fp === 'string') {
             const lang = detectLangFromPath(fp);
-            if (lang) inc(A.langs, lang, norm === 'Read' ? 1 : 3);
-            if (norm !== 'Read' && fileSet.size < 200000) fileSet.add(fp);
+            if (lang) {
+              inc(A.langs, lang, norm === 'Read' ? 1 : 3);
+              if (lang === 'CSS' || lang === 'SVG') S.signals.designFiles++;
+            }
+            if (norm !== 'Read') {
+              if (isHarnessPath(fp)) A.harnessFileEdits++;
+              if (fileSet.size < 200000) fileSet.add(fp);
+            }
           }
-          if (norm === 'Write' && typeof args.Content === 'string') A.linesWritten += args.Content.split('\n').length;
+          const written = args.Content || args.CodeContent;
+          if (norm === 'Write' && typeof written === 'string') A.linesWritten += written.split('\n').length;
         }
       }
     }
@@ -159,7 +181,7 @@ export async function scanGemini({ year, geminiDir, log }) {
     A.sessions.push({
       source: SRC, project: S.project, cwd: S.cwd, start: S.start, end: S.end,
       activeMin: Math.round(S.activeMs / 60000), prompts: S.prompts, msgs: S.msgs, tokens: S.tokens,
-      entry: SRC, cat: categorize(S.text), weekday: sd.getDay(),
+      entry: SRC, cat: categorize(S.text, S.signals), weekday: sd.getDay(),
     });
   }
 
